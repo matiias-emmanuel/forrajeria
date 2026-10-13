@@ -1,0 +1,260 @@
+<?php
+declare(strict_types=1);
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
+/* ============================================================
+   FORRAJERÍA LOS PRIMOS — Dashboard Local / POS (HU1-HU2-HU3-HU5)
+    Panel organizado en local/ — BD: Forrajería V1.sql
+   ============================================================ */
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/helpers.php';
+
+$rootUrl = '..';
+
+session_start();
+if (($_SESSION['rol'] ?? '') !== 'LOCAL') { header('Location: ' . $rootUrl . '/index.php'); exit; }
+if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+
+$conn = db_connect();
+if (($_GET['sec'] ?? '') === 'historial' || (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['accion'] ?? '') === 'confirmar_venta')) {
+    $conn->query("CREATE TABLE IF NOT EXISTS venta_pagos (
+        id_venta_pago INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        id_venta INT NOT NULL,
+        nombre_forma VARCHAR(120) NOT NULL,
+        monto_base DECIMAL(12,2) NOT NULL,
+        monto_final DECIMAL(12,2) NOT NULL,
+        INDEX idx_venta_pagos_venta (id_venta)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function ir($sec, $msg, $err = false){
+    global $rootUrl;
+    header('Location: controlador_local.php?sec='.$sec.'&'.($err?'err':'msg').'='.urlencode($msg));
+    exit;
+}
+
+$SUC = (int)$_SESSION['id_sucursal'];
+$SUC_NOMBRE = $_SESSION['sucursal'] ?? 'Local';
+
+/* ================= ACCIONES POST ================= */
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) ir('ventas', 'Sesión expirada.', true);
+    $acc = $_POST['accion'] ?? '';
+    $acciones = [
+        'confirmar_venta' => 'ventas.php',
+        'enviar_traslado' => 'movimientos.php',
+        'recibir_traslado' => 'movimientos.php',
+        'cerrar_caja' => 'caja.php',
+        'abrir_caja' => 'caja.php',
+    ];
+    if (!is_string($acc) || !isset($acciones[$acc])) ir('ventas', 'Acción no reconocida.', true);
+    require __DIR__ . '/acciones/' . $acciones[$acc];
+}
+
+/* ================= DATOS DE PANTALLA ================= */
+$sec = $_GET['sec'] ?? 'ventas';
+$msg = $_GET['msg'] ?? null; $err = $_GET['err'] ?? null;
+
+if (!is_string($sec) || !in_array($sec, ['ventas', 'movimientos', 'cierre', 'historial'], true)) {
+    $sec = 'ventas';
+}
+
+$cajaAbierta = run($conn, "SELECT * FROM cierres_caja WHERE id_sucursal=? AND estado='ABIERTA'", 'i', [$SUC])->fetch_assoc();
+$productos = [];
+$formas = [];
+
+$titulos = ['ventas'=>'Ventas — Punto de Venta', 'historial'=>'Historial de ventas', 'movimientos'=>'Movimientos internos', 'cierre'=>'Cierre de caja'];
+
+$iconosNav = [
+    'ventas' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5zm8 2.5v9m-8-7 8 4.5 8-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'movimientos' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11l3 4v5H4zm2-4h9l3 4H6zm0 0v12m13-5h-6m0 0 2-2m-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'cierre' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zm0 4h10M8 12h8m-8 4h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'historial' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5M4 4v4.5h4.5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+];
+?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POS | <?= h($SUC_NOMBRE); ?> | Forrajería los Primos</title>
+<link rel="stylesheet" href="../styles/local.css">
+</head>
+<body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
+<div class="layout">
+    <aside class="sidebar">
+        <div class="sidebar-marca">
+            <div class="logo-mini" title="Logo Enercop">
+                <img src="<?= h($rootUrl); ?>/img/enercop.jpeg" alt="Logo Enercop">
+            </div>
+            <h2>Forrajería<br>los Primos</h2>
+        </div>
+        <nav>
+            <?php foreach ($titulos as $k => $t): ?>
+                <a class="nav-item <?= $sec === $k ? 'activo' : ''; ?>" href="?sec=<?= $k; ?>">
+                    <span class="nav-icon"><?= $iconosNav[$k] ?? ''; ?></span>
+                    <span><?= $t; ?></span>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+        <div class="sidebar-sesion">
+            <p><span class="nav-icon small"><?= $iconosNav['ventas']; ?></span> <strong><?= h($SUC_NOMBRE); ?></strong></p>
+            <p>Usuario: <?= h($_SESSION['usuario']); ?></p>
+            <p>Rol: Encargado de Sucursal</p>
+            <a class="btn-salir" href="<?= h($rootUrl); ?>/index.php?logout=1">Cerrar sesión</a>
+        </div>
+    </aside>
+
+    <div class="contenido">
+        <header class="topbar">
+            <h2><span class="nav-icon"><?= $iconosNav[$sec] ?? $iconosNav['ventas']; ?></span> <?= $titulos[$sec] ?? ''; ?></h2>
+            <div class="topbar-derecha">
+                <span class="badge-caja <?= $cajaAbierta ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= $cajaAbierta ? 'Caja abierta' : 'Caja cerrada'; ?></span>
+                <span class="fecha-hoy"><?= date('d/m/Y'); ?></span>
+            </div>
+        </header>
+        <main>
+
+        <?php require __DIR__ . '/pantallas/' . $sec . '.php'; ?>
+        </main>
+    </div>
+</div>
+
+<?php if ($sec === 'ventas'): ?>
+<script>
+var PRODUCTOS = <?= json_encode($productos, JSON_UNESCAPED_UNICODE); ?>;
+var FORMAS = <?= json_encode($formas, JSON_UNESCAPED_UNICODE); ?>;
+var CAJA_ABIERTA = <?= $cajaAbierta ? 'true' : 'false'; ?>;
+var carrito = [], pagos = [];
+function $(id){ return document.getElementById(id); }
+function fmon(n){ return '$ ' + Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function frac(p){ return p.unidad_medida === 'KG' || p.unidad_medida === 'LITRO'; }
+function toast(t, tipo){ var d = document.createElement('div'); d.className = 'toast ' + (tipo || 'ok'); d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3500); }
+
+function renderProductos(f){
+    f = (f || '').toLowerCase();
+    var lista = PRODUCTOS.filter(function(p){ return p.nombre.toLowerCase().indexOf(f) > -1 || (p.codigo || '').toLowerCase().indexOf(f) > -1; });
+    $('productosGrid').innerHTML = lista.length ? lista.map(function(p){
+        return '<div class="producto-card" onclick="agregar(' + p.id_producto + ')">' +
+            '<h4>' + p.nombre + '</h4><p class="codigo">Cód: ' + (p.codigo || 'S/C') + ' · ' + p.unidad_medida + '</p>' +
+            '<p class="precio">' + fmon(p.precio_venta) + '</p>' +
+            '<p class="stock' + (p.stock <= 5 ? ' stock-bajo' : '') + '">Stock: ' + p.stock + '</p></div>';
+    }).join('') : '<p class="carrito-vacio">Sin resultados.</p>';
+}
+function agregar(id){
+    if (!CAJA_ABIERTA) return toast('La caja está cerrada: no se puede vender (HU3).', 'error');
+    var p = PRODUCTOS.find(function(x){ return x.id_producto === id; });
+    var it = carrito.find(function(i){ return i.id === id; });
+    var act = it ? it.cant : 0;
+    if (act + (frac(p) ? 1 : 1) > p.stock) return toast('Stock insuficiente para agregar más.', 'error');
+    if (it) it.cant += 1; else carrito.push({ id: id, cant: 1 });
+    renderCarrito();
+}
+function cambiarCant(id, val){
+    var p = PRODUCTOS.find(function(x){ return x.id_producto === id; });
+    var it = carrito.find(function(i){ return i.id === id; });
+    var v = parseFloat(val);
+    if (isNaN(v) || v <= 0) v = 1;
+    if (!frac(p)) v = Math.floor(v);
+    if (v > p.stock) { v = p.stock; toast('Limitado al stock disponible.', 'error'); }
+    it.cant = v; renderCarrito();
+}
+function quitar(id){ carrito = carrito.filter(function(i){ return i.id !== id; }); renderCarrito(); }
+function subtotal(){ return carrito.reduce(function(s, i){ var p = PRODUCTOS.find(function(x){ return x.id_producto === i.id; }); return s + i.cant * p.precio_venta; }, 0); }
+function renderCarrito(){
+    $('carritoItems').innerHTML = carrito.length ? carrito.map(function(i){
+        var p = PRODUCTOS.find(function(x){ return x.id_producto === i.id; });
+        return '<div class="carrito-item"><div class="info"><strong>' + p.nombre + '</strong><br><small>' + fmon(p.precio_venta) + ' / ' + p.unidad_medida + '</small></div>' +
+            '<input type="number" min="0.001" step="' + (frac(p) ? '0.001' : '1') + '" value="' + i.cant + '" onchange="cambiarCant(' + i.id + ', this.value)">' +
+            '<span class="item-subtotal">' + fmon(i.cant * p.precio_venta) + '</span>' +
+            '<button class="btn-quitar" onclick="quitar(' + i.id + ')">✕</button></div>';
+    }).join('') : '<p class="carrito-vacio">Carrito vacío.<br>Hacé clic en un producto.</p>';
+    renderPagos();
+}
+function agregarPago(fid){
+    if (!carrito.length) return toast('Agregá productos antes de asignar el pago.', 'error');
+    if (pagos.some(function(p){ return p.fp === fid; })) return toast('Ese medio ya está en la venta.', 'error');
+    var rest = subtotal() - pagos.reduce(function(s,p){ return s + p.base; }, 0);
+    if (rest <= 0.009) return toast('Pago ya asignado por completo: reducí un monto para liberar restante.', 'error');
+    pagos.push({ fp: fid, base: Math.round(rest * 100) / 100 });
+    renderPagos();
+}
+function cambiarBase(fid, val){
+    var p = pagos.find(function(x){ return x.fp === fid; });
+    var otros = pagos.reduce(function(s,x){ return s + (x.fp === fid ? 0 : x.base); }, 0);
+    var v = parseFloat(val); if (isNaN(v) || v < 0) v = 0;
+    var max = subtotal() - otros;
+    if (v > max) { v = max; toast('No puede superar el restante.', 'error'); }
+    p.base = Math.round(v * 100) / 100; renderPagos();
+}
+function quitarPago(fid){ pagos = pagos.filter(function(x){ return x.fp !== fid; }); renderPagos(); }
+function calc(){
+    var sub = subtotal(), desc = 0, com = 0, porForma = {};
+    pagos.forEach(function(pg){
+        var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
+        var d = pg.base * f.descuento / 100, c = pg.base * f.comision_añadida / 100;
+        desc += d; com += c; porForma[pg.fp] = pg.base - d + c;
+    });
+    return { sub: sub, desc: desc, com: com, total: sub - desc + com, porForma: porForma, rest: sub - pagos.reduce(function(s,p){ return s + p.base; }, 0) };
+}
+function renderPagos(){
+    $('botonesPago').innerHTML = FORMAS.map(function(f){
+        var nota = f.descuento > 0 ? f.descuento + '% dto.' : (f.comision_añadida > 0 ? '+' + f.comision_añadida + '%' : 'Sin recargo');
+        var usada = pagos.some(function(p){ return p.fp === f.id_forma_pago; });
+        return '<button type="button" class="fp-btn" ' + (usada ? 'disabled' : '') + ' onclick="agregarPago(' + f.id_forma_pago + ')">' + f.nombre + '<small>' + nota + '</small></button>';
+    }).join('');
+    $('listaPagos').innerHTML = pagos.map(function(pg){
+        var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
+        var t = calc();
+        return '<div class="pago-item"><span class="pago-nombre">' + f.nombre + '</span>' +
+            '<input type="number" step="0.01" min="0" value="' + pg.base + '" onchange="cambiarBase(' + pg.fp + ', this.value)">' +
+            '<span class="pago-final">= ' + fmon(t.porForma[pg.fp]) + '</span>' +
+            '<button class="btn-quitar" onclick="quitarPago(' + pg.fp + ')">✕</button></div>';
+    }).join('');
+    var t = calc();
+    $('pSubtotal').textContent = fmon(t.sub);
+    var el = $('pRestante'); el.textContent = fmon(Math.max(0, t.rest)); el.classList.toggle('ok', t.rest <= 0.009);
+    $('tSubtotal').textContent = fmon(t.sub);
+    $('filaDesc').hidden = t.desc <= 0; $('tDesc').textContent = '- ' + fmon(t.desc);
+    $('filaCom').hidden = t.com <= 0;  $('tCom').textContent = '+ ' + fmon(t.com);
+    $('tTotal').textContent = fmon(t.total);
+}
+function confirmar(){
+    if (!CAJA_ABIERTA) return toast('La caja está cerrada. Abrí un nuevo turno (HU3).', 'error');
+    if (!carrito.length) return toast('El carrito está vacío.', 'error');
+    if (!pagos.length) return toast('Debés seleccionar al menos un medio de pago (RF01).', 'error');
+    var t = calc();
+    if (t.rest > 0.009) return toast('Falta asignar ' + fmon(t.rest) + ' al pago.', 'error');
+    $('inpItems').value = JSON.stringify(carrito.map(function(i){ return { id: i.id, cant: i.cant }; }));
+    $('inpPagos').value = JSON.stringify(pagos);
+    $('formVenta').hidden = false;
+    $('formVenta').submit();
+}
+document.addEventListener('DOMContentLoaded', function(){
+    renderProductos();
+    renderCarrito();
+    $('buscador').addEventListener('input', function(e){ renderProductos(e.target.value); });
+    var bc = $('btnConfirmar'); if (bc) bc.addEventListener('click', confirmar);
+    var b = document.body, texto = b.dataset.msg || b.dataset.err;
+    if (texto) { toast(texto, b.dataset.err ? 'error' : 'ok'); history.replaceState(null, '', 'controlador_local.php?sec=<?= h($sec); ?>'); }
+});
+</script>
+<?php else: ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var body = document.body;
+    var texto = body.dataset.msg || body.dataset.err;
+    if (!texto) return;
+
+    var toast = document.createElement('div');
+    toast.className = 'toast ' + (body.dataset.err ? 'error' : 'ok');
+    toast.textContent = texto;
+    document.body.appendChild(toast);
+    setTimeout(function () { toast.remove(); }, 3500);
+    history.replaceState(null, '', 'controlador_local.php?sec=<?= h($sec); ?>');
+});
+</script>
+<?php endif; ?>
+</body>
+</html>

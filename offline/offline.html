@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cola local | Forrajería los Primos</title>
+<link rel="stylesheet" href="../styles/offline.css">
+<script>window.OFFLINE_CONFIG = { syncUrl: 'acciones/sync.php', queueUrl: 'acciones/queue.php', csrf: '', canSync: false };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
+<script defer src="js/offline-manager.js"></script>
+<script defer src="js/queue-ui.js"></script>
+</head>
+<body>
+<main class="offline-shell">
+    <header class="offline-header">
+        <div><a class="back-link" href="../index.php">Volver al ingreso</a><h1>Cola local</h1></div>
+        <span id="connectionBadge" class="connection-badge is-offline" role="status" aria-live="polite"><span class="connection-dot" aria-hidden="true"></span><span id="connectionText">Modo sin conexión</span></span>
+    </header>
+    <section class="summary-row" aria-label="Resumen de sincronización">
+        <div class="summary-item"><span class="summary-label">Pendientes</span><strong id="pendingCount">0</strong></div>
+        <div class="summary-item"><span class="summary-label">Con error</span><strong id="failedCount">0</strong></div>
+        <button id="syncNow" class="sync-button" type="button" disabled>Sincronizar ahora</button>
+    </section>
+    <div id="offlineNotice" class="offline-notice">Sin conexión. Las operaciones siguen guardadas en este dispositivo.</div>
+    <p id="moduleError" class="module-error" role="alert" hidden></p>
+    <section class="content-section"><div class="section-heading"><div><p class="eyebrow">Este dispositivo</p><h2>Cola de operaciones</h2></div></div><div id="queueList" class="queue-list"><p class="empty-state">Cargando cola local…</p></div></section>
+    <section class="content-section history-section"><div class="section-heading"><div><p class="eyebrow">Servidor</p><h2>Últimas sincronizaciones</h2></div></div><div id="syncHistory" class="history-list"><p class="empty-state">Historial disponible al recuperar la conexión.</p></div></section>
+    <footer class="offline-footer">La cola permanece en este navegador. No cierres sesión en dispositivos compartidos.</footer>
+</main>
+</body>
+</html>

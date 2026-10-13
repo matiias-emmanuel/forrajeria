@@ -1,0 +1,38 @@
+<?php
+$productos = run($conn, 'SELECT p.id_producto, p.codigo, p.nombre, p.unidad_medida, p.precio_venta, COALESCE(s.cantidad,0) stock
+    FROM productos p LEFT JOIN stock s ON s.id_producto=p.id_producto AND s.id_sucursal=?
+    WHERE p.activo=1 ORDER BY p.nombre', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+$formas = run($conn, 'SELECT id_forma_pago, nombre, comision_añadida, descuento FROM formas_pago WHERE activa=1 ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
+?>
+<?php if (!$cajaAbierta): ?>
+    <div class="aviso-caja-cerrada">La caja está cerrada: no es posible realizar ventas hasta abrir un nuevo turno desde "Cierre de caja" (HU3).</div>
+<?php endif; ?>
+<div class="pos-grid">
+    <div class="panel">
+        <div class="buscador"><input type="search" id="buscador" placeholder="Buscar producto por nombre o código... (HU2)"></div>
+        <div class="productos-grid" id="productosGrid"></div>
+    </div>
+    <div class="panel carrito">
+        <h3>Venta actual</h3>
+        <div id="carritoItems"></div>
+        <div class="formas-pago" id="botonesPago"></div>
+        <div id="listaPagos"></div>
+        <div class="pago-resumen">
+            <span>Subtotal: <strong id="pSubtotal"></strong></span>
+            <span>Restante: <strong id="pRestante"></strong></span>
+        </div>
+        <div class="totales">
+            <div class="fila"><span>Subtotal</span><span id="tSubtotal"></span></div>
+            <div class="fila" id="filaDesc" hidden><span>Descuentos</span><span id="tDesc"></span></div>
+            <div class="fila" id="filaCom" hidden><span>Recargos</span><span id="tCom"></span></div>
+            <div class="fila total-final"><span>TOTAL</span><span id="tTotal"></span></div>
+        </div>
+        <button class="btn-primario btn-confirmar" id="btnConfirmar" <?= $cajaAbierta ? '' : 'disabled'; ?>>Confirmar venta</button>
+    </div>
+</div>
+<form id="formVenta" method="POST" hidden>
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+    <input type="hidden" name="accion" value="confirmar_venta">
+    <input type="hidden" name="items" id="inpItems">
+    <input type="hidden" name="pagos" id="inpPagos">
+</form>

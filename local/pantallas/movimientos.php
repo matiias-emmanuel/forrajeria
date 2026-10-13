@@ -1,0 +1,64 @@
+<?php
+$productos = run($conn, 'SELECT p.id_producto, p.codigo, p.nombre, p.unidad_medida, p.precio_venta, COALESCE(st.cantidad,0) stock
+    FROM productos p LEFT JOIN stock st ON st.id_producto=p.id_producto AND st.id_sucursal=?
+    WHERE p.activo=1 ORDER BY p.nombre', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+$destinos = run($conn, 'SELECT id_sucursal, nombre FROM sucursales WHERE activa=1 AND id_sucursal<>? ORDER BY id_sucursal', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+$entrantes = run($conn, "SELECT t.id_traslado, s.nombre origen, t.fecha_envio,
+    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+     FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
+    FROM traslados t JOIN sucursales s ON s.id_sucursal=t.id_sucursal_origen
+    WHERE t.id_sucursal_destino=? AND t.estado='EN_TRANSITO' ORDER BY t.fecha_envio", 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+$enviados = run($conn, "SELECT t.id_traslado, s.nombre destino, t.estado, t.fecha_envio,
+    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+     FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
+    FROM traslados t JOIN sucursales s ON s.id_sucursal=t.id_sucursal_destino
+    WHERE t.id_sucursal_origen=? ORDER BY t.id_traslado DESC LIMIT 10", 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+?>
+<div class="panel">
+    <h3>Enviar productos a otra sucursal (HU5 Esc.1)</h3>
+    <p class="nota">El envío descuenta stock de este local al instante, queda "EN_TRANSITO" y NO suma a la caja del día.</p>
+    <form method="POST" class="form-traslado">
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+        <input type="hidden" name="accion" value="enviar_traslado">
+        <div class="campo-mini"><label>Sucursal destino</label>
+            <select name="destino" required>
+                <option value="">-- Seleccionar --</option>
+                <?php foreach ($destinos as $s): ?><option value="<?= $s['id_sucursal']; ?>"><?= h($s['nombre']); ?></option><?php endforeach; ?>
+            </select>
+        </div>
+        <div class="campo-mini"><label>Producto</label>
+            <select name="producto" required>
+                <?php foreach ($productos as $p): if ((float)$p['stock'] > 0): ?>
+                    <option value="<?= $p['id_producto']; ?>"><?= h($p['nombre']); ?> (stock: <?= $p['stock']; ?>)</option>
+                <?php endif; endforeach; ?>
+            </select>
+        </div>
+        <div class="campo-mini"><label>Cantidad</label><input type="number" step="0.001" min="0.001" name="cantidad" required></div>
+        <button class="btn-primario auto">Confirmar envío</button>
+        <div class="campo-mini form-observacion"><label>Observación</label><input type="text" name="obs" placeholder="Opcional"></div>
+    </form>
+</div>
+
+<h3 class="titulo-bloque">Recepciones pendientes (HU5 Esc.2)</h3>
+<div class="panel">
+    <table class="tabla"><thead><tr><th>#</th><th>Origen</th><th>Productos</th><th>Fecha envío</th><th>Acción</th></tr></thead><tbody>
+    <?php foreach ($entrantes as $t): ?>
+        <tr><td><?= $t['id_traslado']; ?></td><td><?= h($t['origen']); ?></td><td><?= h($t['dets']); ?></td><td><?= h($t['fecha_envio']); ?></td>
+        <td><form method="POST"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+            <input type="hidden" name="accion" value="recibir_traslado"><input type="hidden" name="id" value="<?= $t['id_traslado']; ?>">
+            <button class="btn-mini">Confirmar recepción</button></form></td></tr>
+    <?php endforeach; ?>
+    <?php if (!count($entrantes)): ?><tr><td colspan="5" class="carrito-vacio">No hay traslados entrantes.</td></tr><?php endif; ?>
+    </tbody></table>
+</div>
+
+<h3 class="titulo-bloque">Últimos envíos realizados</h3>
+<div class="panel">
+    <table class="tabla"><thead><tr><th>#</th><th>Destino</th><th>Productos</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>
+    <?php foreach ($enviados as $t): ?>
+        <tr><td><?= $t['id_traslado']; ?></td><td><?= h($t['destino']); ?></td><td><?= h($t['dets']); ?></td><td><?= h($t['fecha_envio']); ?></td>
+        <td><span class="estado <?= $t['estado'] === 'RECIBIDO' ? 'estado-recibido' : 'estado-transito'; ?>"><?= h($t['estado']); ?></span></td></tr>
+    <?php endforeach; ?>
+    <?php if (!count($enviados)): ?><tr><td colspan="5" class="carrito-vacio">Todavía no enviaste traslados.</td></tr><?php endif; ?>
+    </tbody></table>
+</div>
