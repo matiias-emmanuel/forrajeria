@@ -79,7 +79,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POS | <?= h($SUC_NOMBRE); ?> | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/local.css?v=2">
+<link rel="stylesheet" href="../styles/local.css?v=3">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">

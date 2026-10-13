@@ -10,6 +10,9 @@ if ($turnos) {
     $idsTurnos = array_map('intval', array_column($turnos, 'id_cierre'));
     $marcadores = implode(',', array_fill(0, count($idsTurnos), '?'));
     $ventasHoy = run($conn, "SELECT v.id_venta, v.id_cierre, v.fecha, u.usuario, v.total_venta,
+        (SELECT COUNT(*) FROM ventas anterior
+         WHERE anterior.id_cierre=v.id_cierre AND anterior.estado='CONFIRMADA'
+           AND (anterior.fecha<v.fecha OR (anterior.fecha=v.fecha AND anterior.id_venta<=v.id_venta))) numero_venta_caja,
         v.monto_efectivo, v.monto_mp, v.monto_tarjeta
         FROM ventas v JOIN usuarios u ON u.id_usuario=v.id_usuario
         WHERE v.id_cierre IN ($marcadores) AND DATE(v.fecha)=CURDATE() AND v.estado='CONFIRMADA'
@@ -71,10 +74,10 @@ if ($turnos) {
         <div class="historial-tabla-wrap"><table class="tabla historial-tabla">
             <thead><tr><th>Venta / hora</th><th>Productos</th><th>Medios de pago</th><th class="num">Total</th></tr></thead>
             <tbody><?php foreach ($ventasTurno as $venta): ?>
-                <tr><td><strong>#<?= (int)$venta['id_venta']; ?></strong><small><?= h(date('H:i:s', strtotime($venta['fecha']))); ?> · <?= h($venta['usuario']); ?></small></td>
-                    <td><?php if ($venta['productos']): foreach ($venta['productos'] as $producto): ?>
-                        <span class="detalle-linea"><?= h($producto['nombre']); ?> <strong><?= fcant($producto['cantidad']); ?> <?= h($producto['unidad_medida']); ?></strong></span>
-                    <?php endforeach; else: ?><span class="texto-suave">Detalle no disponible</span><?php endif; ?></td>
+                <tr><td><div class="venta-referencia"><strong>Venta #<?= (int)$venta['numero_venta_caja']; ?></strong><small><?= h(date('d/m/Y H:i:s', strtotime($venta['fecha']))); ?> · <?= h($venta['usuario']); ?></small></div></td>
+                    <td><?php if ($venta['productos']): ?><div class="venta-productos"><?php foreach ($venta['productos'] as $producto): ?>
+                        <div class="detalle-linea"><span><?= h($producto['nombre']); ?></span><strong><?= fcant($producto['cantidad']); ?> <?= h($producto['unidad_medida']); ?></strong></div>
+                    <?php endforeach; ?></div><?php else: ?><span class="texto-suave">Detalle no disponible</span><?php endif; ?></td>
                     <td><?php if ($venta['pagos']): foreach ($venta['pagos'] as $pago): ?>
                         <span class="pago-linea"><?= h($pago['nombre_forma']); ?> <strong><?= fmon($pago['monto_final']); ?></strong></span>
                     <?php endforeach; else: ?>
