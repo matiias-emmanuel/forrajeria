@@ -1,6 +1,6 @@
 <?php
 $traslados = run($conn, "SELECT t.*, so.nombre origen, sd.nombre destino, u.usuario envio,
-    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+    (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
      FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
     FROM traslados t JOIN sucursales so ON so.id_sucursal=t.id_sucursal_origen
     JOIN sucursales sd ON sd.id_sucursal=t.id_sucursal_destino

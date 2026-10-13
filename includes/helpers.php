@@ -11,6 +11,11 @@ function fmon($value): string
     return '$ ' . number_format((float)$value, 2, ',', '.');
 }
 
+function fcant($value): string
+{
+    return number_format((float)$value, 2, ',', '.');
+}
+
 function run(mysqli $connection, string $sql, string $types = '', array $params = []): mysqli_result|bool
 {
     $statement = $connection->prepare($sql);

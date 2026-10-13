@@ -129,6 +129,7 @@ var CAJA_ABIERTA = <?= $cajaAbierta ? 'true' : 'false'; ?>;
 var carrito = [], pagos = [];
 function $(id){ return document.getElementById(id); }
 function fmon(n){ return '$ ' + Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fcant(n){ return Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 function frac(p){ return p.unidad_medida === 'KG' || p.unidad_medida === 'LITRO'; }
 function toast(t, tipo){ var d = document.createElement('div'); d.className = 'toast ' + (tipo || 'ok'); d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3500); }
 
@@ -139,7 +140,7 @@ function renderProductos(f){
         return '<div class="producto-card" onclick="agregar(' + p.id_producto + ')">' +
             '<h4>' + p.nombre + '</h4><p class="codigo">Cód: ' + (p.codigo || 'S/C') + ' · ' + p.unidad_medida + '</p>' +
             '<p class="precio">' + fmon(p.precio_venta) + '</p>' +
-            '<p class="stock' + (p.stock <= 5 ? ' stock-bajo' : '') + '">Stock: ' + p.stock + '</p></div>';
+            '<p class="stock' + (p.stock <= 5 ? ' stock-bajo' : '') + '">Stock: ' + fcant(p.stock) + '</p></div>';
     }).join('') : '<p class="carrito-vacio">Sin resultados.</p>';
 }
 function agregar(id){
@@ -157,7 +158,11 @@ function cambiarCant(id, val){
     var v = parseFloat(val);
     if (isNaN(v) || v <= 0) v = 1;
     if (!frac(p)) v = Math.floor(v);
-    if (v > p.stock) { v = p.stock; toast('Limitado al stock disponible.', 'error'); }
+    v = Math.round(v * 100) / 100;
+    if (v > p.stock) {
+        v = Math.floor(Number(p.stock) * 100) / 100;
+        toast('Limitado al stock disponible.', 'error');
+    }
     it.cant = v; renderCarrito();
 }
 function quitar(id){ carrito = carrito.filter(function(i){ return i.id !== id; }); renderCarrito(); }
@@ -166,7 +171,7 @@ function renderCarrito(){
     $('carritoItems').innerHTML = carrito.length ? carrito.map(function(i){
         var p = PRODUCTOS.find(function(x){ return x.id_producto === i.id; });
         return '<div class="carrito-item"><div class="info"><strong>' + p.nombre + '</strong><br><small>' + fmon(p.precio_venta) + ' / ' + p.unidad_medida + '</small></div>' +
-            '<input type="number" min="0.001" step="' + (frac(p) ? '0.001' : '1') + '" value="' + i.cant + '" onchange="cambiarCant(' + i.id + ', this.value)">' +
+            '<input type="number" min="0.01" step="' + (frac(p) ? '0.01' : '1') + '" value="' + Number(i.cant).toFixed(2) + '" onchange="cambiarCant(' + i.id + ', this.value)">' +
             '<span class="item-subtotal">' + fmon(i.cant * p.precio_venta) + '</span>' +
             '<button class="btn-quitar" onclick="quitar(' + i.id + ')">✕</button></div>';
     }).join('') : '<p class="carrito-vacio">Carrito vacío.<br>Hacé clic en un producto.</p>';

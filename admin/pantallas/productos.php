@@ -18,7 +18,7 @@ $productos = run($conn, 'SELECT * FROM productos WHERE nombre LIKE ? OR codigo L
         <tr>
             <td><?= h($p['codigo'] ?? 'S/C'); ?></td><td><?= h($p['nombre']); ?></td><td><?= h($p['unidad_medida']); ?></td>
             <td class="num"><?= fmon($p['precio_costo']); ?></td><td class="num"><strong><?= fmon($p['precio_venta']); ?></strong></td>
-            <td class="num <?= $cm; ?>"><?= number_format($m, 0); ?>%</td><td class="num"><?= $p['stock_minimo']; ?></td>
+            <td class="num <?= $cm; ?>"><?= number_format($m, 0); ?>%</td><td class="num"><?= fcant($p['stock_minimo']); ?></td>
             <td><?= $p['activo'] ? 'Activo' : 'Inactivo'; ?></td>
             <td>
                 <button class="btn-mini" onclick='abrirProducto(<?= json_encode($p, JSON_HEX_APOS | JSON_HEX_QUOT); ?>)'>Editar</button>
@@ -44,7 +44,7 @@ $productos = run($conn, 'SELECT * FROM productos WHERE nombre LIKE ? OR codigo L
                 <div class="campo-mini"><label>Unidad</label><select name="unidad" id="prodUnidad"><option>UNIDAD</option><option>KG</option><option>LITRO</option></select></div>
                 <div class="campo-mini"><label>Precio costo *</label><input type="number" step="0.01" min="0" name="costo" id="prodCosto" required></div>
                 <div class="campo-mini"><label>Precio venta *</label><input type="number" step="0.01" min="0" name="venta" id="prodVenta" required></div>
-                <div class="campo-mini"><label>Stock mínimo</label><input type="number" step="0.001" min="0" name="stock_min" id="prodMin" value="5"></div>
+                <div class="campo-mini"><label>Stock mínimo</label><input type="number" step="0.01" min="0" name="stock_min" id="prodMin" value="5"></div>
             </div>
             <div class="modal-botones">
                 <button type="button" class="btn-secundario" onclick="document.getElementById('modalProducto').hidden=true">Cancelar</button>

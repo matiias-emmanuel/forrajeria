@@ -63,7 +63,7 @@ if ($turnos) {
                 <p>Encargado: <?= h($turno['usuario']); ?></p></div>
             <div class="turno-horarios"><span>Apertura <strong><?= h(date('H:i', strtotime($turno['fecha_apertura']))); ?></strong></span>
                 <span>Cierre <strong><?= $turno['fecha_cierre'] ? h(date('H:i', strtotime($turno['fecha_cierre']))) : 'En curso'; ?></strong></span></div>
-            <div class="turno-total"><span><?= count($ventasTurno); ?> ventas · <?= number_format($unidadesTurno, 3, ',', '.'); ?> productos</span><strong><?= fmon($totalTurno); ?></strong></div>
+            <div class="turno-total"><span><?= count($ventasTurno); ?> ventas · <?= fcant($unidadesTurno); ?> productos</span><strong><?= fmon($totalTurno); ?></strong></div>
         </header>
         <?php if (!$ventasTurno): ?>
             <p class="turno-sin-ventas">Todavía no hay ventas registradas en este turno.</p>
@@ -73,7 +73,7 @@ if ($turnos) {
             <tbody><?php foreach ($ventasTurno as $venta): ?>
                 <tr><td><strong>#<?= (int)$venta['id_venta']; ?></strong><small><?= h(date('H:i:s', strtotime($venta['fecha']))); ?> · <?= h($venta['usuario']); ?></small></td>
                     <td><?php if ($venta['productos']): foreach ($venta['productos'] as $producto): ?>
-                        <span class="detalle-linea"><?= h($producto['nombre']); ?> <strong><?= number_format((float)$producto['cantidad'], 3, ',', '.'); ?> <?= h($producto['unidad_medida']); ?></strong></span>
+                        <span class="detalle-linea"><?= h($producto['nombre']); ?> <strong><?= fcant($producto['cantidad']); ?> <?= h($producto['unidad_medida']); ?></strong></span>
                     <?php endforeach; else: ?><span class="texto-suave">Detalle no disponible</span><?php endif; ?></td>
                     <td><?php if ($venta['pagos']): foreach ($venta['pagos'] as $pago): ?>
                         <span class="pago-linea"><?= h($pago['nombre_forma']); ?> <strong><?= fmon($pago['monto_final']); ?></strong></span>

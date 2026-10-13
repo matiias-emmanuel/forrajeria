@@ -20,9 +20,9 @@ $movs = run($conn, "SELECT a.fecha, s.nombre suc, p.nombre prod, a.tipo, a.canti
     <?php foreach ($productos as $p): $tot = 0; ?>
         <tr><td><?= h($p['nombre']); ?></td>
         <?php foreach ($sucursales as $s): $c = $mapStk[$p['id_producto']][$s['id_sucursal']] ?? 0; $tot += $c; ?>
-            <td class="num <?= $c <= $p['stock_minimo'] ? 'bajo' : ''; ?>"><?= number_format($c, 3); ?></td>
+            <td class="num <?= $c <= $p['stock_minimo'] ? 'bajo' : ''; ?>"><?= fcant($c); ?></td>
         <?php endforeach; ?>
-        <td class="num"><strong><?= number_format($tot, 3); ?></strong></td></tr>
+        <td class="num"><strong><?= fcant($tot); ?></strong></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>
@@ -32,7 +32,7 @@ $movs = run($conn, "SELECT a.fecha, s.nombre suc, p.nombre prod, a.tipo, a.canti
     <tbody>
     <?php foreach ($movs as $m): ?>
         <tr><td><?= h($m['fecha']); ?></td><td><?= h($m['suc']); ?></td><td><?= h($m['prod']); ?></td>
-        <td><?= h($m['tipo']); ?></td><td class="num"><?= $m['cantidad']; ?></td><td><?= h($m['usuario']); ?></td><td><?= h($m['motivo'] ?? '—'); ?></td></tr>
+        <td><?= h($m['tipo']); ?></td><td class="num"><?= fcant($m['cantidad']); ?></td><td><?= h($m['usuario']); ?></td><td><?= h($m['motivo'] ?? '—'); ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>
@@ -54,7 +54,7 @@ $movs = run($conn, "SELECT a.fecha, s.nombre suc, p.nombre prod, a.tipo, a.canti
                     <option value="SALIDA">Merma / Rotura / Vencimiento (salida −)</option>
                     <option value="CORRECCION">Corrección de conteo (±, admite negativo)</option>
                 </select></div>
-                <div class="campo-mini"><label>Cantidad</label><input type="number" step="0.001" name="cantidad" required></div>
+                <div class="campo-mini"><label>Cantidad</label><input type="number" step="0.01" name="cantidad" required></div>
                 <div class="campo-mini full"><label>Motivo</label><input type="text" name="motivo" placeholder="Ej: Compra factura 0001-234"></div>
             </div>
             <div class="modal-botones">

@@ -11,7 +11,7 @@ $bajos = run($conn, "SELECT p.nombre, s.nombre suc, st.cantidad, p.stock_minimo
     FROM stock st JOIN productos p ON p.id_producto=st.id_producto JOIN sucursales s ON s.id_sucursal=st.id_sucursal
     WHERE p.activo=1 AND st.cantidad <= p.stock_minimo")->fetch_all(MYSQLI_ASSOC);
 $transitos = run($conn, "SELECT t.id_traslado, so.nombre origen, sd.nombre destino,
-    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+    (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
      FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
     FROM traslados t JOIN sucursales so ON so.id_sucursal=t.id_sucursal_origen
     JOIN sucursales sd ON sd.id_sucursal=t.id_sucursal_destino WHERE t.estado='EN_TRANSITO'")->fetch_all(MYSQLI_ASSOC);
@@ -35,7 +35,7 @@ $transitos = run($conn, "SELECT t.id_traslado, so.nombre origen, sd.nombre desti
 <div class="panel">
     <h3>Alertas operativas</h3>
     <?php foreach ($bajos as $b): ?>
-        <div class="alerta-item roja"><span><?= h($b['nombre']); ?></span><span><?= h($b['suc']); ?>: <?= $b['cantidad']; ?> (mín. <?= $b['stock_minimo']; ?>)</span></div>
+        <div class="alerta-item roja"><span><?= h($b['nombre']); ?></span><span><?= h($b['suc']); ?>: <?= fcant($b['cantidad']); ?> (mín. <?= fcant($b['stock_minimo']); ?>)</span></div>
     <?php endforeach; ?>
     <?php foreach ($transitos as $t): ?>
         <div class="alerta-item"><span><?= h($t['origen']); ?> → <?= h($t['destino']); ?></span><span><?= h($t['dets']); ?></span></div>

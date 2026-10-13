@@ -4,12 +4,12 @@ $productos = run($conn, 'SELECT p.id_producto, p.codigo, p.nombre, p.unidad_medi
     WHERE p.activo=1 ORDER BY p.nombre', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $destinos = run($conn, 'SELECT id_sucursal, nombre FROM sucursales WHERE activa=1 AND id_sucursal<>? ORDER BY id_sucursal', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $entrantes = run($conn, "SELECT t.id_traslado, s.nombre origen, t.fecha_envio,
-    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+    (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
      FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
     FROM traslados t JOIN sucursales s ON s.id_sucursal=t.id_sucursal_origen
     WHERE t.id_sucursal_destino=? AND t.estado='EN_TRANSITO' ORDER BY t.fecha_envio", 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $enviados = run($conn, "SELECT t.id_traslado, s.nombre destino, t.estado, t.fecha_envio,
-    (SELECT GROUP_CONCAT(CONCAT(d.cantidad,' × ',p.nombre) SEPARATOR ' · ')
+    (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
      FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
     FROM traslados t JOIN sucursales s ON s.id_sucursal=t.id_sucursal_destino
     WHERE t.id_sucursal_origen=? ORDER BY t.id_traslado DESC LIMIT 10", 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
@@ -29,11 +29,11 @@ $enviados = run($conn, "SELECT t.id_traslado, s.nombre destino, t.estado, t.fech
         <div class="campo-mini"><label>Producto</label>
             <select name="producto" required>
                 <?php foreach ($productos as $p): if ((float)$p['stock'] > 0): ?>
-                    <option value="<?= $p['id_producto']; ?>"><?= h($p['nombre']); ?> (stock: <?= $p['stock']; ?>)</option>
+                    <option value="<?= $p['id_producto']; ?>"><?= h($p['nombre']); ?> (stock: <?= fcant($p['stock']); ?>)</option>
                 <?php endif; endforeach; ?>
             </select>
         </div>
-        <div class="campo-mini"><label>Cantidad</label><input type="number" step="0.001" min="0.001" name="cantidad" required></div>
+        <div class="campo-mini"><label>Cantidad</label><input type="number" step="0.01" min="0.01" name="cantidad" required></div>
         <button class="btn-primario auto">Confirmar envío</button>
         <div class="campo-mini form-observacion"><label>Observación</label><input type="text" name="obs" placeholder="Opcional"></div>
     </form>
