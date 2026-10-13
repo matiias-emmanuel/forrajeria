@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-const DB_HOST = 'sql113.infinityfree.com';
-const DB_PORT = 3306;
-const DB_USER = 'if0_42808353';
-const DB_PASS = 'On8qOUnPyEbJ';
-const DB_NAME = 'if0_42808353_forrajeria_db';
+const DB_HOST = 'localhost';
+const DB_PORT = 3307;
+const DB_USER = 'root';
+const DB_PASS = '';
+const DB_NAME = 'forrajeria_db';
 
 function db_connect(): mysqli
 {
