@@ -68,7 +68,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Panel Administrador | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/admin.css">
+<link rel="stylesheet" href="../styles/admin.css?v=2">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">

@@ -65,6 +65,8 @@ h2 { margin-bottom: 0; font-size: 1.25rem; }
 .operation-error { flex-basis: 100%; margin: 0; color: var(--offline-red); font-size: .83rem; }
 .empty-state { margin: 0; padding: 19px 12px; color: var(--offline-muted); background: rgba(255,255,255,.72); }
 .offline-footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--offline-line); color: var(--offline-muted); font-size: .82rem; }
+table th, table td { text-align: center; vertical-align: middle; }
+table td.num { text-align: center; }
 @media (max-width: 620px) {
     .offline-shell { width: min(100% - 24px, 1040px); padding-top: 22px; }
     .offline-header { align-items: flex-start; flex-direction: column; }

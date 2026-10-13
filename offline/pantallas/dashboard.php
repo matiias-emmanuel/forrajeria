@@ -13,7 +13,7 @@ $offlineConfig = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Modo sin conexión | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/offline.css">
+<link rel="stylesheet" href="../styles/offline.css?v=2">
 <script>window.OFFLINE_CONFIG = <?= json_encode($offlineConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
 <script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
 <script defer src="js/offline-manager.js"></script>
