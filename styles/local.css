@@ -36,6 +36,11 @@ main{padding:1.5rem;flex:1}
 .tabla .num{text-align:center}
 .btn-primario{padding:.85rem;border:none;border-radius:12px;background:linear-gradient(135deg,var(--naranja),var(--naranja-oscuro));color:#fff;font-size:1rem;font-weight:700;cursor:pointer}
 .btn-primario.auto{width:auto;padding:.75rem 1.3rem}
+.btn-primario.auto[href]{display:inline-block;text-decoration:none}
+.historial-filtros{justify-content:flex-start;gap:.65rem}
+.historial-filtros .campo-mini{flex:0 0 220px;width:220px;min-width:0}
+.historial-filtros .campo-mini select{max-width:100%;min-width:0}
+.historial-filtros .btn-primario.auto{padding:.65rem 1rem;font-size:.9rem}
 .btn-primario:disabled{opacity:.5;cursor:not-allowed}
 .btn-mini{padding:.4rem .8rem;border:none;border-radius:8px;background:var(--naranja);color:#fff;font-weight:600;font-size:.75rem;cursor:pointer}
 .campo-mini label{display:block;font-size:.78rem;font-weight:600;color:var(--naranja-profundo);margin-bottom:.3rem}

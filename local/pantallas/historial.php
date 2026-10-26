@@ -1,57 +1,97 @@
 <?php
-$turnos = run($conn, "SELECT c.id_cierre, c.fecha_apertura, c.fecha_cierre, c.estado, u.usuario
+$cajaFiltro = (int)($_GET['caja'] ?? 0);
+$turnos = run($conn, 'SELECT c.id_cierre, c.fecha_apertura, c.fecha_cierre, c.estado, u.usuario
     FROM cierres_caja c JOIN usuarios u ON u.id_usuario=c.id_usuario
-    WHERE c.id_sucursal=? AND (DATE(c.fecha_apertura)=CURDATE() OR EXISTS (
-        SELECT 1 FROM ventas v WHERE v.id_cierre=c.id_cierre AND DATE(v.fecha)=CURDATE() AND v.estado='CONFIRMADA'
-    )) ORDER BY c.fecha_apertura DESC", 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
-$ventasPorTurno = [];
-$idsVentas = [];
-if ($turnos) {
-    $idsTurnos = array_map('intval', array_column($turnos, 'id_cierre'));
-    $marcadores = implode(',', array_fill(0, count($idsTurnos), '?'));
-    $ventasHoy = run($conn, "SELECT v.id_venta, v.id_cierre, v.fecha, u.usuario, v.total_venta,
-        (SELECT COUNT(*) FROM ventas anterior
-         WHERE anterior.id_cierre=v.id_cierre AND anterior.estado='CONFIRMADA'
-           AND (anterior.fecha<v.fecha OR (anterior.fecha=v.fecha AND anterior.id_venta<=v.id_venta))) numero_venta_caja,
-        v.monto_efectivo, v.monto_mp, v.monto_tarjeta
-        FROM ventas v JOIN usuarios u ON u.id_usuario=v.id_usuario
-        WHERE v.id_cierre IN ($marcadores) AND DATE(v.fecha)=CURDATE() AND v.estado='CONFIRMADA'
-        ORDER BY v.fecha DESC, v.id_venta DESC", str_repeat('i', count($idsTurnos)), $idsTurnos)->fetch_all(MYSQLI_ASSOC);
-    foreach ($ventasHoy as $venta) {
-        $venta['productos'] = [];
-        $venta['pagos'] = [];
-        $ventasPorTurno[$venta['id_cierre']][] = $venta;
-        $idsVentas[] = (int)$venta['id_venta'];
+    WHERE c.id_sucursal=? ORDER BY c.fecha_apertura DESC', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+$cajasDisponibles = $turnos;
+$cajaAbiertaId = 0;
+foreach ($turnos as $turno) {
+    if ($turno['estado'] === 'ABIERTA') {
+        $cajaAbiertaId = (int)$turno['id_cierre'];
+        break;
     }
-    if ($idsVentas) {
-        $marcadoresVentas = implode(',', array_fill(0, count($idsVentas), '?'));
-        $typesVentas = str_repeat('i', count($idsVentas));
-        $detalles = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, p.unidad_medida
-            FROM detalle_ventas d JOIN productos p ON p.id_producto=d.id_producto
-            WHERE d.id_venta IN ($marcadoresVentas) ORDER BY p.nombre", $typesVentas, $idsVentas)->fetch_all(MYSQLI_ASSOC);
-        foreach ($detalles as $detalle) {
-            foreach ($ventasPorTurno as &$ventasTurno) foreach ($ventasTurno as &$venta) {
-                if ((int)$venta['id_venta'] === (int)$detalle['id_venta']) $venta['productos'][] = $detalle;
-            }
-            unset($ventasTurno, $venta);
+}
+$cajaConsultada = $cajaFiltro > 0 ? $cajaFiltro : $cajaAbiertaId;
+$actualizarEnVivo = false;
+foreach ($cajasDisponibles as $turno) {
+    if ((int)$turno['id_cierre'] === $cajaConsultada && $turno['estado'] === 'ABIERTA') {
+        $actualizarEnVivo = true;
+        break;
+    }
+}
+$ventasWhere = "v.id_sucursal=? AND v.estado='CONFIRMADA' AND v.id_cierre=?";
+$ventasTypes = 'ii';
+$ventasParams = [$SUC, $cajaConsultada];
+if ($cajaConsultada > 0) {
+    $ventasSql = "SELECT v.id_venta, v.id_cierre, v.fecha, u.usuario, v.total_venta,
+    (SELECT COUNT(*) FROM ventas anterior
+     WHERE anterior.id_cierre=v.id_cierre AND anterior.estado='CONFIRMADA'
+       AND (anterior.fecha<v.fecha OR (anterior.fecha=v.fecha AND anterior.id_venta<=v.id_venta))) numero_venta_caja,
+    v.monto_efectivo, v.monto_mp, v.monto_tarjeta
+    FROM ventas v JOIN usuarios u ON u.id_usuario=v.id_usuario
+    WHERE $ventasWhere ORDER BY v.fecha DESC, v.id_venta DESC";
+    $ventas = run($conn, $ventasSql, $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
+} else {
+    $ventas = [];
+}
+$ventasPorTurno = [];
+$posicionesVentas = [];
+foreach ($ventas as $venta) {
+    $venta['productos'] = [];
+    $venta['pagos'] = [];
+    $ventasPorTurno[$venta['id_cierre']][] = $venta;
+    $posicionesVentas[$venta['id_venta']] = [$venta['id_cierre'], count($ventasPorTurno[$venta['id_cierre']]) - 1];
+}
+
+if ($ventas) {
+    $detalles = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, p.unidad_medida
+        FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
+        JOIN productos p ON p.id_producto=d.id_producto
+        WHERE $ventasWhere ORDER BY p.nombre", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
+    foreach ($detalles as $detalle) {
+        $posicion = $posicionesVentas[$detalle['id_venta']] ?? null;
+        if ($posicion !== null) {
+            $ventasPorTurno[$posicion[0]][$posicion[1]]['productos'][] = $detalle;
         }
-        $pagos = run($conn, "SELECT id_venta, nombre_forma, monto_final FROM venta_pagos
-            WHERE id_venta IN ($marcadoresVentas) ORDER BY id_venta_pago", $typesVentas, $idsVentas)->fetch_all(MYSQLI_ASSOC);
-        foreach ($pagos as $pago) {
-            foreach ($ventasPorTurno as &$ventasTurno) foreach ($ventasTurno as &$venta) {
-                if ((int)$venta['id_venta'] === (int)$pago['id_venta']) $venta['pagos'][] = $pago;
-            }
-            unset($ventasTurno, $venta);
+    }
+    $pagos = run($conn, "SELECT vp.id_venta, vp.nombre_forma, vp.monto_final
+        FROM venta_pagos vp JOIN ventas v ON v.id_venta=vp.id_venta
+        WHERE $ventasWhere ORDER BY vp.id_venta_pago", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
+    foreach ($pagos as $pago) {
+        $posicion = $posicionesVentas[$pago['id_venta']] ?? null;
+        if ($posicion !== null) {
+            $ventasPorTurno[$posicion[0]][$posicion[1]]['pagos'][] = $pago;
         }
     }
 }
+
+if ($cajaConsultada > 0) {
+    $turnos = array_values(array_filter($turnos, static function ($turno) use ($cajaConsultada) {
+        return (int)$turno['id_cierre'] === $cajaConsultada;
+    }));
+}
 ?>
 <div class="historial-encabezado">
-    <div><h3>Ventas de hoy</h3><p class="nota">Actualización automática cada 15 segundos · <?= date('d/m/Y'); ?></p></div>
-    <span class="historial-vivo"><span></span> En vivo</span>
+    <div><h3>Historial de ventas por caja</h3><p class="nota">La caja abierta se actualiza automáticamente. Elegí una caja cerrada para consultar su historial.</p></div>
+    <?php if ($actualizarEnVivo): ?><span class="historial-vivo"><span></span> En vivo</span><?php endif; ?>
 </div>
-<?php if (!$turnos): ?>
-    <div class="panel historial-vacio"><h3>Sin turnos de caja hoy</h3><p>Las aperturas y ventas del día aparecerán acá.</p></div>
+<form class="filtros historial-filtros" method="GET">
+    <input type="hidden" name="sec" value="historial">
+    <div class="campo-mini"><label>Número de caja</label><select name="caja">
+        <option value="0">Seleccioná una caja</option>
+        <?php foreach ($cajasDisponibles as $turno): ?>
+            <option value="<?= (int)$turno['id_cierre']; ?>" <?= $cajaConsultada === (int)$turno['id_cierre'] ? 'selected' : ''; ?>>
+                Caja #<?= (int)$turno['id_cierre']; ?> — <?= h(date('d/m/Y', strtotime($turno['fecha_apertura']))); ?> (<?= h($turno['estado']); ?>)
+            </option>
+        <?php endforeach; ?>
+    </select></div>
+    <button class="btn-primario auto">Buscar</button>
+    <a class="btn-primario auto" href="?sec=historial">Limpiar</a>
+</form>
+<?php if ($cajaConsultada <= 0): ?>
+    <div class="panel historial-vacio"><h3>No hay una caja abierta</h3><p>Seleccioná una caja cerrada para consultar sus ventas.</p></div>
+<?php elseif (!$turnos): ?>
+    <div class="panel historial-vacio"><h3>No hay cajas para esos filtros</h3><p>Probá con otra caja o fecha.</p></div>
 <?php else: ?>
     <?php foreach ($turnos as $turno):
         $ventasTurno = $ventasPorTurno[$turno['id_cierre']] ?? [];
@@ -64,12 +104,12 @@ if ($turnos) {
             <div><span class="turno-numero">Caja #<?= (int)$turno['id_cierre']; ?></span>
                 <h3><?= h($turno['estado'] === 'ABIERTA' ? 'Turno abierto' : 'Turno cerrado'); ?></h3>
                 <p>Encargado: <?= h($turno['usuario']); ?></p></div>
-            <div class="turno-horarios"><span>Apertura <strong><?= h(date('H:i', strtotime($turno['fecha_apertura']))); ?></strong></span>
-                <span>Cierre <strong><?= $turno['fecha_cierre'] ? h(date('H:i', strtotime($turno['fecha_cierre']))) : 'En curso'; ?></strong></span></div>
+            <div class="turno-horarios"><span>Apertura <strong><?= h(date('d/m/Y H:i', strtotime($turno['fecha_apertura']))); ?></strong></span>
+                <span>Cierre <strong><?= $turno['fecha_cierre'] ? h(date('d/m/Y H:i', strtotime($turno['fecha_cierre']))) : 'En curso'; ?></strong></span></div>
             <div class="turno-total"><span><?= count($ventasTurno); ?> ventas · <?= fcant($unidadesTurno); ?> productos</span><strong><?= fmon($totalTurno); ?></strong></div>
         </header>
         <?php if (!$ventasTurno): ?>
-            <p class="turno-sin-ventas">Todavía no hay ventas registradas en este turno.</p>
+            <p class="turno-sin-ventas">No hay ventas para esta caja en la fecha seleccionada.</p>
         <?php else: ?>
         <div class="historial-tabla-wrap"><table class="tabla historial-tabla">
             <thead><tr><th>Venta / hora</th><th>Productos</th><th>Medios de pago</th><th class="num">Total</th></tr></thead>
@@ -90,7 +130,9 @@ if ($turnos) {
             <?php endforeach; ?></tbody>
         </table></div>
         <?php endif; ?>
+        <?php if ($actualizarEnVivo): ?>
+        <script>window.setTimeout(function(){ window.location.reload(); }, 15000);</script>
+        <?php endif; ?>
     </section>
     <?php endforeach; ?>
 <?php endif; ?>
-<script>window.setTimeout(function(){ window.location.reload(); }, 15000);</script>
