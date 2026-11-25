@@ -1,7 +1,11 @@
 <?php
 $q = trim($_GET['q'] ?? '');
 $like = "%$q%";
-$productos = run($conn, 'SELECT * FROM productos WHERE nombre LIKE ? OR codigo LIKE ? ORDER BY nombre', 'ss', [$like, $like])->fetch_all(MYSQLI_ASSOC);
+// CAMBIO: la búsqueda une el catálogo de unidades y usa el código de barras normalizado.
+$productos = run($conn, 'SELECT p.*, p.codigo_barra AS codigo, um.simbolo AS unidad_medida
+    FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
+    WHERE p.nombre LIKE ? OR p.codigo_barra LIKE ? ORDER BY p.nombre', 'ss', [$like, $like])->fetch_all(MYSQLI_ASSOC);
+$unidades = run($conn, 'SELECT id_unidad, nombre, simbolo FROM unidades_medida ORDER BY nombre')->fetch_all(MYSQLI_ASSOC);
 ?>
 <form class="toolbar" method="GET" action="">
     <input type="hidden" name="sec" value="productos">
@@ -34,17 +38,19 @@ $productos = run($conn, 'SELECT * FROM productos WHERE nombre LIKE ? OR codigo L
 <div class="modal-overlay" id="modalProducto" hidden>
     <div class="modal">
         <h3 id="tituloModalProducto">Nuevo producto</h3>
-        <form method="POST">
+        <form method="POST" id="formProducto" novalidate onsubmit="return validarFormularioProducto(this)">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="guardar_producto">
             <input type="hidden" name="id" id="prodId" value="0">
             <div class="form-grid">
                 <div class="campo-mini full"><label>Nombre *</label><input type="text" name="nombre" id="prodNombre" required></div>
-                <div class="campo-mini"><label>Código</label><input type="text" name="codigo" id="prodCodigo"></div>
-                <div class="campo-mini"><label>Unidad</label><select name="unidad" id="prodUnidad"><option>UNIDAD</option><option>KG</option><option>LITRO</option></select></div>
-                <div class="campo-mini"><label>Precio costo *</label><input type="number" step="0.01" min="0" name="costo" id="prodCosto" required></div>
-                <div class="campo-mini"><label>Precio venta *</label><input type="number" step="0.01" min="0" name="venta" id="prodVenta" required></div>
-                <div class="campo-mini"><label>Stock mínimo</label><input type="number" step="0.01" min="0" name="stock_min" id="prodMin" value="5"></div>
+                <div class="campo-mini"><label>Código</label><input type="text" name="codigo" id="prodCodigo" onkeydown="if ((event.key === '.' || event.key === ',') && /^\d*$/.test(this.value)) event.preventDefault()" oninput="validarCodigoProducto(this)"></div>
+                <div class="campo-mini"><label>Unidad</label><select name="unidad" id="prodUnidad" required>
+                    <?php foreach ($unidades as $unidad): ?><option value="<?= (int)$unidad['id_unidad']; ?>"><?= h($unidad['nombre'] . ' (' . $unidad['simbolo'] . ')'); ?></option><?php endforeach; ?>
+                </select></div>
+                <div class="campo-mini"><label>Precio costo *</label><input type="number" step="1" min="0" name="costo" id="prodCosto" required onkeydown="if (event.key === '-') event.preventDefault()" oninput="limpiarValorNegativoProducto(this)"></div>
+                <div class="campo-mini"><label>Precio venta *</label><input type="number" step="1" min="0" name="venta" id="prodVenta" required onkeydown="if (event.key === '-') event.preventDefault()" oninput="limpiarValorNegativoProducto(this)"></div>
+                <div class="campo-mini"><label>Stock mínimo</label><input type="number" step="1" min="0" name="stock_min" id="prodMin" value="5" onkeydown="if (event.key === '-') event.preventDefault()" oninput="limpiarValorNegativoProducto(this)"></div>
             </div>
             <div class="modal-botones">
                 <button type="button" class="btn-secundario" onclick="document.getElementById('modalProducto').hidden=true">Cancelar</button>
@@ -53,3 +59,50 @@ $productos = run($conn, 'SELECT * FROM productos WHERE nombre LIKE ? OR codigo L
         </form>
     </div>
 </div>
+<script>
+function limpiarValorNegativoProducto(input) {
+    if (input.value.startsWith('-')) input.value = '';
+    input.setCustomValidity('');
+}
+
+function validarCodigoProducto(input) {
+    input.setCustomValidity(/^\d+[.,]\d+$/.test(input.value.trim())
+        ? 'El código debe ser un número entero, sin decimales.'
+        : '');
+}
+
+function validarFormularioProducto(form) {
+    for (const campo of form.elements) {
+        if (!campo.willValidate) continue;
+
+        if (campo.name === 'codigo') validarCodigoProducto(campo);
+
+        if (['costo', 'venta', 'stock_min'].includes(campo.name)) {
+            const valor = campo.valueAsNumber;
+            if (campo.value !== '' && (!Number.isFinite(valor) || valor < 0)) {
+                campo.setCustomValidity('Ingresá un valor mayor o igual a cero.');
+            } else {
+                campo.setCustomValidity('');
+            }
+        }
+
+        if (!campo.checkValidity()) {
+            const estado = campo.validity;
+            const soloPasoInvalido = ['costo', 'venta', 'stock_min'].includes(campo.name)
+                && estado.stepMismatch
+                && !estado.badInput
+                && !estado.rangeOverflow
+                && !estado.rangeUnderflow
+                && !estado.valueMissing
+                && !estado.typeMismatch
+                && !estado.customError;
+            if (soloPasoInvalido) continue;
+
+            campo.reportValidity();
+            return false;
+        }
+    }
+
+    return true;
+}
+</script>

@@ -9,9 +9,15 @@ body{font-family:'Segoe UI',Tahoma,Verdana,sans-serif;background:var(--fondo);co
 .logo-mini{width:56px;height:56px;margin:0 auto .5rem;border-radius:50%;background:var(--amarillo);border:2px dashed #fff;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
 .sidebar-marca h2{font-size:1.05rem;line-height:1.3}
 nav{display:flex;flex-direction:column;gap:.4rem;flex:1}
-.nav-item{display:flex;align-items:center;gap:.7rem;padding:.75rem .9rem;border:none;border-radius:10px;background:transparent;color:#FFF7ED;font-size:.95rem;text-align:left;cursor:pointer;text-decoration:none}
+.nav-item{display:flex;align-items:center;gap:.7rem;padding:.75rem .9rem;border:none;border-radius:10px;background:transparent;color:#FFF7ED;font-size:.95rem;text-align:left;cursor:pointer;text-decoration:none;position:relative}
 .nav-item:hover{background:rgba(255,255,255,.14)}
 .nav-item.activo{background:var(--amarillo);color:var(--naranja-profundo);font-weight:700}
+.nav-item.tiene-notificacion:not(.activo){background:#B91C1C;color:#fff;font-weight:800;box-shadow:0 0 0 2px #fff,0 0 14px rgba(127,29,29,.9)}
+.nav-item.tiene-notificacion:not(.activo):hover{background:#991B1B}
+.nav-item.activo.tiene-notificacion{background:#FEF3C7;color:#7F1D1D;box-shadow:inset 0 0 0 2px #B91C1C}
+.nav-notificacion{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:4.5rem;height:1.8rem;flex:0 0 auto;padding:0 .55rem;border:2px solid #fff;border-radius:999px;background:#fff;color:#B91C1C;font-size:.78rem;font-weight:900;letter-spacing:.04em;line-height:1;box-shadow:0 0 0 2px #7F1D1D,0 0 14px rgba(255,255,255,.75);animation:nav-notificacion-pulso .8s ease-in-out infinite}
+@keyframes nav-notificacion-pulso{50%{transform:scale(1.12);box-shadow:0 0 0 3px #7F1D1D,0 0 20px rgba(255,255,255,.95)}}
+@media(prefers-reduced-motion:reduce){.nav-notificacion{animation:none}}
 .nav-icon{display:inline-flex;align-items:center;justify-content:center;width:1.15rem;height:1.15rem;flex:0 0 1.15rem}
 .nav-icon.small{width:.95rem;height:.95rem;flex-basis:.95rem}
 .nav-icon svg{width:100%;height:100%;display:block}
@@ -30,6 +36,10 @@ main{padding:1.5rem;flex:1}
 .panel h3{color:var(--naranja-profundo);margin-bottom:.6rem}
 .nota{font-size:.8rem;color:var(--texto-suave);margin-bottom:1rem}
 .titulo-bloque{color:var(--naranja-profundo);margin:1.2rem 0 .6rem}
+.solicitud-traslado{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.75rem;border-left:5px solid var(--naranja);background:#FFFBEB}
+.solicitud-traslado strong{color:var(--naranja-profundo)}
+.solicitud-traslado p{margin:.35rem 0;font-weight:700}
+.solicitud-traslado small{color:var(--texto-suave)}
 .tabla{width:100%;border-collapse:collapse;font-size:.87rem;margin-top:.5rem;min-width:700px}
 .tabla th{text-align:center;vertical-align:middle;padding:.6rem .5rem;background:var(--amarillo-suave);color:var(--naranja-profundo);font-size:.75rem;text-transform:uppercase}
 .tabla td{text-align:center;vertical-align:middle;padding:.6rem .5rem;border-bottom:1px solid var(--amarillo-suave)}

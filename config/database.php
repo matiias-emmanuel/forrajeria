@@ -9,6 +9,16 @@ const DB_NAME = 'forrajeria_db';
 
 function db_connect(): mysqli
 {
+    $connection = db_try_connect();
+    if (!$connection) {
+        die('⚠ Error de conexión con MySQL.');
+    }
+    return $connection;
+}
+
+// CAMBIO: el endpoint offline puede responder con 503 sin terminar el proceso por die().
+function db_try_connect(): ?mysqli
+{
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
     try {
@@ -16,6 +26,6 @@ function db_connect(): mysqli
         $connection->set_charset('utf8mb4');
         return $connection;
     } catch (mysqli_sql_exception $exception) {
-        die('⚠ Error de conexión con MySQL.');
+        return null;
     }
 }

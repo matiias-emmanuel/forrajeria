@@ -1,72 +1,90 @@
 <?php
 $items = json_decode($_POST['items'] ?? '[]', true);
 $pagos = json_decode($_POST['pagos'] ?? '[]', true);
-if (!$items) ir('ventas', 'El carrito está vacío.', true);
-if (!$pagos) ir('ventas', 'Debés seleccionar al menos un medio de pago (RF01).', true);
+if (!is_array($items) || !$items) ir('ventas', 'El carrito está vacío.', true);
+if (!is_array($pagos) || !$pagos) ir('ventas', 'Debés seleccionar al menos un medio de pago (RF01).', true);
 
-$cierre = run($conn, "SELECT id_cierre FROM cierres_caja WHERE id_sucursal=? AND estado='ABIERTA'", 'i', [$SUC])->fetch_assoc();
-if (!$cierre) ir('ventas', 'La caja está cerrada. Abrí un nuevo turno para vender (HU3).', true);
-$idCierre = (int)$cierre['id_cierre'];
-
-$subtotal = 0.0;
-$detalle = [];
+$cantidades = [];
 foreach ($items as $item) {
+    if (!is_array($item)) ir('ventas', 'Ítems inválidos.', true);
     $productoId = (int)($item['id'] ?? 0);
     $cantidad = (float)($item['cant'] ?? 0);
     if ($productoId <= 0 || $cantidad <= 0) ir('ventas', 'Ítems inválidos.', true);
-
-    $producto = run($conn, 'SELECT id_producto, nombre, unidad_medida, precio_venta, activo FROM productos WHERE id_producto=?', 'i', [$productoId])->fetch_assoc();
-    if (!$producto || !(int)$producto['activo']) ir('ventas', 'Producto inexistente o inactivo.', true);
-    if ($producto['unidad_medida'] === 'UNIDAD' && abs($cantidad - floor($cantidad)) > 0.0001) {
-        ir('ventas', $producto['nombre'] . ': las unidades no se venden fraccionadas (B2).', true);
-    }
-
-    $stock = (float)(run($conn, 'SELECT cantidad FROM stock WHERE id_sucursal=? AND id_producto=?', 'ii', [$SUC, $productoId])->fetch_assoc()['cantidad'] ?? 0);
-    if ($cantidad > $stock) ir('ventas', 'Stock insuficiente de ' . $producto['nombre'] . ' en ' . $SUC_NOMBRE . '.', true);
-    $subtotal += $cantidad * (float)$producto['precio_venta'];
-    $detalle[] = ['pid'=>$productoId, 'cant'=>$cantidad, 'precio'=>(float)$producto['precio_venta']];
+    $cantidades[$productoId] = ($cantidades[$productoId] ?? 0) + $cantidad;
 }
-$subtotal = round($subtotal, 2);
 
 $sumBase = 0.0;
-$mEfe = 0.0;
-$mMp = 0.0;
-$mTar = 0.0;
 $detallePagos = [];
+$formasUsadas = [];
 foreach ($pagos as $pago) {
+    if (!is_array($pago)) ir('ventas', 'Medio de pago inválido.', true);
     $formaId = (int)($pago['fp'] ?? 0);
     $base = round((float)($pago['base'] ?? 0), 2);
+    if ($formaId <= 0 || $base <= 0 || isset($formasUsadas[$formaId])) {
+        ir('ventas', 'Medio de pago inválido o repetido.', true);
+    }
     $forma = run($conn, 'SELECT nombre, comision_añadida, descuento, activa FROM formas_pago WHERE id_forma_pago=?', 'i', [$formaId])->fetch_assoc();
-    if (!$forma || !(int)$forma['activa'] || $base <= 0) ir('ventas', 'Medio de pago inválido.', true);
-
-    $sumBase += $base;
+    if (!$forma || !(int)$forma['activa']) ir('ventas', 'Medio de pago inválido.', true);
     $final = round($base - $base * (float)$forma['descuento'] / 100 + $base * (float)$forma['comision_añadida'] / 100, 2);
-    $detallePagos[] = ['nombre' => $forma['nombre'], 'base' => $base, 'final' => $final];
-    $nombreForma = strtolower($forma['nombre']);
-    if (strpos($nombreForma, 'efectivo') !== false) $mEfe += $final;
-    elseif (strpos($nombreForma, 'mercado') !== false || strpos($nombreForma, 'billetera') !== false || strpos($nombreForma, 'qr') !== false) $mMp += $final;
-    else $mTar += $final;
+    $detallePagos[] = ['id' => $formaId, 'nombre' => $forma['nombre'], 'base' => $base, 'final' => $final];
+    $formasUsadas[$formaId] = true;
+    $sumBase += $base;
 }
 
-if (abs($sumBase - $subtotal) > 0.01) ir('ventas', 'El pago debe cubrir exactamente el subtotal de la venta.', true);
-$total = round($mEfe + $mMp + $mTar, 2);
-
+$subtotal = 0.0;
+$detalle = [];
 $conn->begin_transaction();
 try {
-    run($conn, 'INSERT INTO ventas (id_sucursal, id_usuario, id_cierre, monto_efectivo, monto_mp, monto_tarjeta, total_venta) VALUES (?,?,?,?,?,?,?)',
-        'iiidddd', [$SUC, $_SESSION['id_usuario'], $idCierre, $mEfe, $mMp, $mTar, $total]);
+    // CAMBIO: bloquear la caja evita registrar ventas sobre un turno que se cierra simultáneamente.
+    $cierre = run($conn, "SELECT c.id_cierre FROM cierre_caja c
+        JOIN estados_cierre ec ON ec.id_estado=c.id_estado
+        WHERE c.id_sucursal=? AND ec.nombre='ABIERTA' FOR UPDATE", 'i', [$SUC])->fetch_assoc();
+    if (!$cierre) throw new RuntimeException('La caja está cerrada. Abrí un nuevo turno para vender (HU3).');
+    $idCierre = (int)$cierre['id_cierre'];
+
+    foreach ($cantidades as $productoId => $cantidad) {
+        // CAMBIO: unidad y código vienen de sus tablas normalizadas; bloquear el saldo antes de validar.
+        $producto = run($conn, 'SELECT p.id_producto, p.nombre, p.precio_venta, p.activo, um.simbolo,
+                COALESCE(s.cantidad,0) AS stock
+            FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
+            LEFT JOIN stock s ON s.id_sucursal=? AND s.id_producto=p.id_producto
+            WHERE p.id_producto=? FOR UPDATE', 'ii', [$SUC, $productoId])->fetch_assoc();
+        if (!$producto || !(int)$producto['activo']) throw new RuntimeException('Producto inexistente o inactivo.');
+        if (!in_array($producto['simbolo'], ['KG', 'G', 'LT'], true) && abs($cantidad - floor($cantidad)) > 0.0001) {
+            throw new RuntimeException($producto['nombre'] . ': las unidades no se venden fraccionadas (B2).');
+        }
+        if ($cantidad > (float)$producto['stock']) {
+            throw new RuntimeException('Stock insuficiente de ' . $producto['nombre'] . ' en ' . $SUC_NOMBRE . '.');
+        }
+        $precio = (float)$producto['precio_venta'];
+        $subtotal += $cantidad * $precio;
+        $detalle[] = ['pid' => (int)$productoId, 'cant' => $cantidad, 'precio' => $precio];
+    }
+    $subtotal = round($subtotal, 2);
+    if (abs($sumBase - $subtotal) > 0.01) throw new RuntimeException('El pago debe cubrir exactamente el subtotal de la venta.');
+
+    $total = round(array_sum(array_column($detallePagos, 'final')), 2);
+    run($conn, 'INSERT INTO ventas (id_sucursal, id_usuario, id_cierre, total_venta) VALUES (?,?,?,?)',
+        'iiid', [$SUC, $_SESSION['id_usuario'], $idCierre, $total]);
     $idVenta = $conn->insert_id;
+
     foreach ($detallePagos as $pago) {
-        run($conn, 'INSERT INTO venta_pagos (id_venta, nombre_forma, monto_base, monto_final) VALUES (?,?,?,?)',
-            'isdd', [$idVenta, $pago['nombre'], $pago['base'], $pago['final']]);
+        // CAMBIO: la tabla normalizada registra FK de forma de pago y monto final.
+        run($conn, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto) VALUES (?,?,?)',
+            'iid', [$idVenta, $pago['id'], $pago['final']]);
     }
     foreach ($detalle as $linea) {
-        run($conn, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario) VALUES (?,?,?,?)', 'iidd', [$idVenta, $linea['pid'], $linea['cant'], $linea['precio']]);
-        run($conn, 'UPDATE stock SET cantidad = cantidad - ? WHERE id_sucursal=? AND id_producto=?', 'dii', [$linea['cant'], $SUC, $linea['pid']]);
+        run($conn, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario) VALUES (?,?,?,?)',
+            'iidd', [$idVenta, $linea['pid'], $linea['cant'], $linea['precio']]);
+        // CAMBIO: la cantidad negativa y el tipo 4 activan el trigger; no modificar stock directamente.
+        run($conn, 'INSERT INTO movimientos_stock (id_sucursal, id_producto, id_tipo_movimiento, id_usuario, cantidad, observacion) VALUES (?,?,?,?,?,?)',
+            'iiiids', [$SUC, $linea['pid'], 4, $_SESSION['id_usuario'], -$linea['cant'], 'Venta #' . $idVenta]);
     }
     $conn->commit();
-} catch (mysqli_sql_exception $exception) {
+} catch (Throwable $exception) {
     $conn->rollback();
-    ir('ventas', 'Error al registrar la venta. Reintentá.', true);
+    if ($exception instanceof RuntimeException) ir('ventas', $exception->getMessage(), true);
+    if ($exception instanceof mysqli_sql_exception) ir('ventas', 'Error al registrar la venta. Reintentá.', true);
+    throw $exception;
 }
-ir('ventas', 'Venta #' . $idVenta . ' registrada por ' . fmon($total) . '. Stock actualizado (RF02).');
+ir('ventas', 'Venta #' . $idVenta . ' registrada por ' . fmon($total) . '. Stock actualizado por trigger (RF02).');

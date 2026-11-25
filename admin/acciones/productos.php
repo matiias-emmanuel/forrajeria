@@ -1,21 +1,36 @@
 <?php
 if ($acc === 'guardar_producto') {
     $id = (int)($_POST['id'] ?? 0);
-    $nombre = trim($_POST['nombre']);
-    $codigo = trim($_POST['codigo']) ?: null;
-    $unidad = $_POST['unidad'];
-    $costo = (float)$_POST['costo'];
-    $venta = (float)$_POST['venta'];
-    $stockMinimo = (float)($_POST['stock_min'] ?: 5);
+    $nombre = trim($_POST['nombre'] ?? '');
+    $codigo = trim($_POST['codigo'] ?? '') ?: null;
+    $unidad = (int)($_POST['unidad'] ?? 0);
+    $costoEntrada = $_POST['costo'] ?? '';
+    $ventaEntrada = $_POST['venta'] ?? '';
+    $stockMinimoEntrada = $_POST['stock_min'] ?? '5';
+    $costo = is_numeric($costoEntrada) ? (float)$costoEntrada : NAN;
+    $venta = is_numeric($ventaEntrada) ? (float)$ventaEntrada : NAN;
+    $stockMinimo = $stockMinimoEntrada === '' ? 5.0 : (is_numeric($stockMinimoEntrada) ? (float)$stockMinimoEntrada : NAN);
 
-    if ($nombre === '' || $venta <= 0 || $costo < 0) ir('productos', 'Completá nombre y precios válidos.', true);
+    if ($codigo !== null && preg_match('/^\d+[.,]\d+$/', $codigo)) {
+        ir('productos', 'El código debe ser un número entero, sin decimales.', true);
+    }
+
+    if ($nombre === '' || strlen($nombre) > 100 || ($codigo !== null && strlen($codigo) > 50)
+        || $unidad <= 0 || !is_finite($costo) || !is_finite($venta) || !is_finite($stockMinimo)
+        || $costo < 0 || $venta <= 0 || $stockMinimo < 0) {
+        ir('productos', 'Completá nombre, código, unidad y precios válidos.', true);
+    }
     if ($venta < $costo) ir('productos', 'El precio de venta no puede ser menor al costo.', true);
+    if (!run($conn, 'SELECT id_unidad FROM unidades_medida WHERE id_unidad=?', 'i', [$unidad])->fetch_assoc()) {
+        ir('productos', 'La unidad seleccionada no existe.', true);
+    }
 
     if ($id > 0) {
         $conn->begin_transaction();
         try {
-            run($conn, 'UPDATE productos SET nombre=?, codigo=?, unidad_medida=?, precio_costo=?, precio_venta=?, stock_minimo=? WHERE id_producto=?',
-                'sssdddi', [$nombre, $codigo, $unidad, $costo, $venta, $stockMinimo, $id]);
+            // CAMBIO: la unidad normalizada se persiste mediante su FK.
+            run($conn, 'UPDATE productos SET nombre=?, codigo_barra=?, id_unidad=?, precio_costo=?, precio_venta=?, stock_minimo=? WHERE id_producto=?',
+                'ssidddi', [$nombre, $codigo, $unidad, $costo, $venta, $stockMinimo, $id]);
             $conn->commit();
         } catch (Throwable $exception) {
             $conn->rollback();
@@ -26,10 +41,9 @@ if ($acc === 'guardar_producto') {
 
     $conn->begin_transaction();
     try {
-        run($conn, 'INSERT INTO productos (nombre, codigo, unidad_medida, precio_costo, precio_venta, stock_minimo) VALUES (?,?,?,?,?,?)',
-            'sssddd', [$nombre, $codigo, $unidad, $costo, $venta, $stockMinimo]);
-        $productoId = $conn->insert_id;
-        run($conn, 'INSERT INTO stock (id_sucursal, id_producto, cantidad) SELECT id_sucursal, ?, 0 FROM sucursales WHERE activa=1', 'i', [$productoId]);
+        // CAMBIO: el stock solo se crea/modifica por movimientos y sus triggers.
+        run($conn, 'INSERT INTO productos (nombre, codigo_barra, id_unidad, precio_costo, precio_venta, stock_minimo) VALUES (?,?,?,?,?,?)',
+            'ssiddd', [$nombre, $codigo, $unidad, $costo, $venta, $stockMinimo]);
         $conn->commit();
     } catch (Throwable $exception) {
         $conn->rollback();

@@ -1,9 +1,11 @@
 <?php
-$traslados = run($conn, "SELECT t.*, so.nombre origen, sd.nombre destino, u.usuario envio,
+// CAMBIO: el estado visible se resuelve con estados_traslado.
+$traslados = run($conn, "SELECT t.*, et.nombre estado, so.nombre origen, sd.nombre destino, u.usuario envio,
     (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
      FROM detalle_traslados d JOIN productos p ON p.id_producto=d.id_producto WHERE d.id_traslado=t.id_traslado) dets
     FROM traslados t JOIN sucursales so ON so.id_sucursal=t.id_sucursal_origen
     JOIN sucursales sd ON sd.id_sucursal=t.id_sucursal_destino
+    JOIN estados_traslado et ON et.id_estado=t.id_estado
     JOIN usuarios u ON u.id_usuario=t.id_usuario_envia ORDER BY t.id_traslado DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 <div class="panel">

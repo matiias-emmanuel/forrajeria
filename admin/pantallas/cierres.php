@@ -2,11 +2,27 @@
 $sucursales = run($conn, 'SELECT * FROM sucursales ORDER BY id_sucursal')->fetch_all(MYSQLI_ASSOC);
 $fSuc = (int)($_GET['fsuc'] ?? 0);
 $fCaja = (int)($_GET['fcaja'] ?? 0);
-$cajasDisponibles = run($conn, "SELECT c.id_cierre, c.fecha_apertura, s.nombre suc
-    FROM cierres_caja c JOIN sucursales s ON s.id_sucursal=c.id_sucursal
+// CAMBIO: los cierres obtienen estado y totales de las tablas normalizadas.
+$cajasDisponibles = run($conn, "SELECT c.id_cierre, c.fecha_inicio AS fecha_apertura, s.nombre suc
+    FROM cierre_caja c JOIN sucursales s ON s.id_sucursal=c.id_sucursal
     ORDER BY c.id_cierre DESC")->fetch_all(MYSQLI_ASSOC);
-$sql = "SELECT c.*, s.nombre suc, u.usuario FROM cierres_caja c
-        JOIN sucursales s ON s.id_sucursal=c.id_sucursal JOIN usuarios u ON u.id_usuario=c.id_usuario WHERE 1=1";
+$sql = "SELECT c.*, c.fecha_inicio AS fecha_apertura, c.fecha_fin AS fecha_cierre,
+        c.rendicion_real AS efectivo_declarado, c.rendicion_sugerida AS efectivo_esperado,
+        ec.nombre estado, s.nombre suc, u.usuario,
+        COALESCE((SELECT SUM(v.total_venta) FROM ventas v WHERE v.id_cierre=c.id_cierre),0) total_general,
+        COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) LIKE '%efectivo%' THEN vp.monto ELSE 0 END)
+            FROM ventas v JOIN venta_pagos vp ON vp.id_venta=v.id_venta
+            JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE v.id_cierre=c.id_cierre),0) total_efectivo,
+        COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) LIKE '%mercado%' OR LOWER(fp.nombre) LIKE '%billetera%' OR LOWER(fp.nombre) LIKE '%qr%' THEN vp.monto ELSE 0 END)
+            FROM ventas v JOIN venta_pagos vp ON vp.id_venta=v.id_venta
+            JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE v.id_cierre=c.id_cierre),0) total_mp,
+        COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) NOT LIKE '%efectivo%' AND LOWER(fp.nombre) NOT LIKE '%mercado%'
+            AND LOWER(fp.nombre) NOT LIKE '%billetera%' AND LOWER(fp.nombre) NOT LIKE '%qr%' THEN vp.monto ELSE 0 END)
+            FROM ventas v JOIN venta_pagos vp ON vp.id_venta=v.id_venta
+            JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE v.id_cierre=c.id_cierre),0) total_tarjeta
+        FROM cierre_caja c JOIN estados_cierre ec ON ec.id_estado=c.id_estado
+        JOIN sucursales s ON s.id_sucursal=c.id_sucursal
+        JOIN usuarios u ON u.id_usuario=c.id_usuario WHERE 1=1";
 $types = '';
 $params = [];
 if ($fSuc) { $sql .= ' AND c.id_sucursal=?'; $types .= 'i'; $params[] = $fSuc; }
@@ -15,16 +31,23 @@ $cierres = run($conn, $sql . ' ORDER BY c.id_cierre DESC', $types, $params)->fet
 $cierreDetalle = null;
 $ventasDetalle = [];
 if ($fCaja > 0) {
-    $cierreDetalle = run($conn, "SELECT c.id_cierre, c.fecha_apertura, c.fecha_cierre, c.estado,
+    $cierreDetalle = run($conn, "SELECT c.id_cierre, c.fecha_inicio AS fecha_apertura, c.fecha_fin AS fecha_cierre, ec.nombre AS estado,
         s.nombre sucursal, u.usuario
-        FROM cierres_caja c JOIN sucursales s ON s.id_sucursal=c.id_sucursal
+        FROM cierre_caja c JOIN estados_cierre ec ON ec.id_estado=c.id_estado
+        JOIN sucursales s ON s.id_sucursal=c.id_sucursal
         JOIN usuarios u ON u.id_usuario=c.id_usuario WHERE c.id_cierre=?", 'i', [$fCaja])->fetch_assoc();
     if ($cierreDetalle) {
-        $ventasDetalle = run($conn, "SELECT v.id_venta, v.fecha, v.total_venta,
-            v.monto_efectivo, v.monto_mp, v.monto_tarjeta, u.usuario
+        $ventasDetalle = run($conn, "SELECT v.id_venta, v.fecha_hora AS fecha, v.total_venta,
+            COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) LIKE '%efectivo%' THEN vp.monto ELSE 0 END)
+                FROM venta_pagos vp JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE vp.id_venta=v.id_venta),0) monto_efectivo,
+            COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) LIKE '%mercado%' OR LOWER(fp.nombre) LIKE '%billetera%' OR LOWER(fp.nombre) LIKE '%qr%' THEN vp.monto ELSE 0 END)
+                FROM venta_pagos vp JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE vp.id_venta=v.id_venta),0) monto_mp,
+            COALESCE((SELECT SUM(CASE WHEN LOWER(fp.nombre) NOT LIKE '%efectivo%' AND LOWER(fp.nombre) NOT LIKE '%mercado%'
+                AND LOWER(fp.nombre) NOT LIKE '%billetera%' AND LOWER(fp.nombre) NOT LIKE '%qr%' THEN vp.monto ELSE 0 END)
+                FROM venta_pagos vp JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago WHERE vp.id_venta=v.id_venta),0) monto_tarjeta,
+            u.usuario
             FROM ventas v JOIN usuarios u ON u.id_usuario=v.id_usuario
-            WHERE v.id_cierre=? AND v.estado='CONFIRMADA'
-            ORDER BY v.fecha, v.id_venta", 'i', [$fCaja])->fetch_all(MYSQLI_ASSOC);
+            WHERE v.id_cierre=? ORDER BY v.fecha_hora, v.id_venta", 'i', [$fCaja])->fetch_all(MYSQLI_ASSOC);
         $idsVentasDetalle = array_map('intval', array_column($ventasDetalle, 'id_venta'));
         $posicionesDetalle = [];
         foreach ($ventasDetalle as $indice => $venta) {
@@ -33,9 +56,10 @@ if ($fCaja > 0) {
         }
         if ($idsVentasDetalle) {
             $marcadoresDetalle = implode(',', array_fill(0, count($idsVentasDetalle), '?'));
-            $detallesVenta = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, p.unidad_medida,
+            $detallesVenta = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, um.simbolo AS unidad_medida,
                 d.precio_unitario, d.subtotal
                 FROM detalle_ventas d JOIN productos p ON p.id_producto=d.id_producto
+                JOIN unidades_medida um ON um.id_unidad=p.id_unidad
                 WHERE d.id_venta IN ($marcadoresDetalle) ORDER BY d.id_venta, p.nombre",
                 str_repeat('i', count($idsVentasDetalle)), $idsVentasDetalle)->fetch_all(MYSQLI_ASSOC);
             foreach ($detallesVenta as $producto) {
@@ -68,7 +92,9 @@ if ($fCaja > 0) {
     <tbody>
     <?php foreach ($cierres as $c): ?>
         <?php
-        $efectivoEsperado = (float)$c['monto_inicial'] + (float)$c['total_efectivo'];
+        $efectivoEsperado = $c['estado'] === 'ABIERTA'
+            ? (float)$c['monto_inicial'] + (float)$c['total_efectivo']
+            : (float)$c['efectivo_esperado'];
         $diferenciaEfectivo = $c['efectivo_declarado'] !== null
             ? (float)$c['efectivo_declarado'] - $efectivoEsperado
             : null;

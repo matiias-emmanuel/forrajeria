@@ -1,6 +1,9 @@
 <?php
-$productos = run($conn, 'SELECT p.id_producto, p.codigo, p.nombre, p.unidad_medida, p.precio_venta, COALESCE(s.cantidad,0) stock
-    FROM productos p LEFT JOIN stock s ON s.id_producto=p.id_producto AND s.id_sucursal=?
+// CAMBIO: el POS obtiene unidad y código mediante sus campos normalizados.
+$productos = run($conn, 'SELECT p.id_producto, p.codigo_barra AS codigo, p.nombre, um.simbolo AS unidad_medida,
+    p.precio_venta, COALESCE(s.cantidad,0) stock
+    FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
+    LEFT JOIN stock s ON s.id_producto=p.id_producto AND s.id_sucursal=?
     WHERE p.activo=1 ORDER BY p.nombre', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $formas = run($conn, 'SELECT id_forma_pago, nombre, comision_añadida, descuento FROM formas_pago WHERE activa=1 ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
 ?>

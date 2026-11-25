@@ -1,7 +1,8 @@
 <?php
+// CAMBIO: el total diario usa el nuevo campo fecha_hora.
 $listSuc = run($conn, "SELECT s.*,
     (SELECT COUNT(*) FROM usuarios u WHERE u.id_sucursal=s.id_sucursal) n_usu,
-    (SELECT COALESCE(SUM(v.total_venta),0) FROM ventas v WHERE v.id_sucursal=s.id_sucursal AND DATE(v.fecha)=CURDATE() AND v.estado='CONFIRMADA') venta_hoy
+    (SELECT COALESCE(SUM(v.total_venta),0) FROM ventas v WHERE v.id_sucursal=s.id_sucursal AND DATE(v.fecha_hora)=CURDATE()) venta_hoy
     FROM sucursales s ORDER BY s.id_sucursal")->fetch_all(MYSQLI_ASSOC);
 ?>
 <div class="toolbar">

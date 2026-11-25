@@ -11,7 +11,8 @@ $desde = match($per) {
     '7d' => date('Y-m-d', strtotime('-6 days')),
     default => '2000-01-01'
 };
-$where = "v.estado='CONFIRMADA' AND DATE(v.fecha) BETWEEN ? AND ?" . ($fSuc ? ' AND v.id_sucursal=?' : '');
+// CAMBIO: el filtro temporal usa fecha_hora y ventas no tiene ENUM de estado.
+$where = "DATE(v.fecha_hora) BETWEEN ? AND ?" . ($fSuc ? ' AND v.id_sucursal=?' : '');
 $tp = ['ss', $desde, $hoy];
 if ($fSuc) { $tp[0] .= 'i'; $tp[] = $fSuc; }
 $whereDetalle = $where . ($fProd ? ' AND d.id_producto=?' : '');

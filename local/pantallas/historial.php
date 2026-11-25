@@ -1,8 +1,11 @@
 <?php
 $cajaFiltro = (int)($_GET['caja'] ?? 0);
-$turnos = run($conn, 'SELECT c.id_cierre, c.fecha_apertura, c.fecha_cierre, c.estado, u.usuario
-    FROM cierres_caja c JOIN usuarios u ON u.id_usuario=c.id_usuario
-    WHERE c.id_sucursal=? ORDER BY c.fecha_apertura DESC', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
+// CAMBIO: el historial usa fecha_hora, venta_pagos normalizada y lookup de cierre.
+$turnos = run($conn, 'SELECT c.id_cierre, c.fecha_inicio AS fecha_apertura, c.fecha_fin AS fecha_cierre,
+    ec.nombre estado, u.usuario
+    FROM cierre_caja c JOIN estados_cierre ec ON ec.id_estado=c.id_estado
+    JOIN usuarios u ON u.id_usuario=c.id_usuario
+    WHERE c.id_sucursal=? ORDER BY c.fecha_inicio DESC', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $cajasDisponibles = $turnos;
 $cajaAbiertaId = 0;
 foreach ($turnos as $turno) {
@@ -19,17 +22,16 @@ foreach ($cajasDisponibles as $turno) {
         break;
     }
 }
-$ventasWhere = "v.id_sucursal=? AND v.estado='CONFIRMADA' AND v.id_cierre=?";
+$ventasWhere = 'v.id_sucursal=? AND v.id_cierre=?';
 $ventasTypes = 'ii';
 $ventasParams = [$SUC, $cajaConsultada];
 if ($cajaConsultada > 0) {
-    $ventasSql = "SELECT v.id_venta, v.id_cierre, v.fecha, u.usuario, v.total_venta,
+    $ventasSql = "SELECT v.id_venta, v.id_cierre, v.fecha_hora AS fecha, u.usuario, v.total_venta,
     (SELECT COUNT(*) FROM ventas anterior
-     WHERE anterior.id_cierre=v.id_cierre AND anterior.estado='CONFIRMADA'
-       AND (anterior.fecha<v.fecha OR (anterior.fecha=v.fecha AND anterior.id_venta<=v.id_venta))) numero_venta_caja,
-    v.monto_efectivo, v.monto_mp, v.monto_tarjeta
+     WHERE anterior.id_cierre=v.id_cierre
+       AND (anterior.fecha_hora<v.fecha_hora OR (anterior.fecha_hora=v.fecha_hora AND anterior.id_venta<=v.id_venta))) numero_venta_caja
     FROM ventas v JOIN usuarios u ON u.id_usuario=v.id_usuario
-    WHERE $ventasWhere ORDER BY v.fecha DESC, v.id_venta DESC";
+    WHERE $ventasWhere ORDER BY v.fecha_hora DESC, v.id_venta DESC";
     $ventas = run($conn, $ventasSql, $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
 } else {
     $ventas = [];
@@ -44,9 +46,10 @@ foreach ($ventas as $venta) {
 }
 
 if ($ventas) {
-    $detalles = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, p.unidad_medida
+    $detalles = run($conn, "SELECT d.id_venta, p.nombre, d.cantidad, um.simbolo AS unidad_medida
         FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
         JOIN productos p ON p.id_producto=d.id_producto
+        JOIN unidades_medida um ON um.id_unidad=p.id_unidad
         WHERE $ventasWhere ORDER BY p.nombre", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
     foreach ($detalles as $detalle) {
         $posicion = $posicionesVentas[$detalle['id_venta']] ?? null;
@@ -54,9 +57,10 @@ if ($ventas) {
             $ventasPorTurno[$posicion[0]][$posicion[1]]['productos'][] = $detalle;
         }
     }
-    $pagos = run($conn, "SELECT vp.id_venta, vp.nombre_forma, vp.monto_final
+    $pagos = run($conn, "SELECT vp.id_venta, fp.nombre AS nombre_forma, vp.monto AS monto_final
         FROM venta_pagos vp JOIN ventas v ON v.id_venta=vp.id_venta
-        WHERE $ventasWhere ORDER BY vp.id_venta_pago", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
+        JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago
+        WHERE $ventasWhere ORDER BY vp.id_venta, vp.id_forma_pago", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
     foreach ($pagos as $pago) {
         $posicion = $posicionesVentas[$pago['id_venta']] ?? null;
         if ($posicion !== null) {
@@ -121,10 +125,7 @@ if ($cajaConsultada > 0) {
                     <td><?php if ($venta['pagos']): foreach ($venta['pagos'] as $pago): ?>
                         <span class="pago-linea"><?= h($pago['nombre_forma']); ?> <strong><?= fmon($pago['monto_final']); ?></strong></span>
                     <?php endforeach; else: ?>
-                        <span class="pago-linea">Efectivo <strong><?= fmon($venta['monto_efectivo']); ?></strong></span>
-                        <span class="pago-linea">Billetera / MP <strong><?= fmon($venta['monto_mp']); ?></strong></span>
-                        <span class="pago-linea">Tarjeta <strong><?= fmon($venta['monto_tarjeta']); ?></strong></span>
-                        <small class="texto-suave">Desglose detallado no disponible para esta venta anterior.</small>
+                        <small class="texto-suave">Sin desglose de pago registrado para esta venta.</small>
                     <?php endif; ?></td>
                     <td class="num"><strong><?= fmon($venta['total_venta']); ?></strong></td></tr>
             <?php endforeach; ?></tbody>

@@ -58,6 +58,28 @@ if (!$connection) {
 $results = [];
 $userId = (int)$_SESSION['id_usuario'];
 
+// CAMBIO: aceptar la FK nueva y traducir colas antiguas por símbolo de unidad.
+function syncUnitId(mysqli $connection, array $data): int
+{
+    if (array_key_exists('id_unidad', $data)) {
+        $unitId = filter_var($data['id_unidad'], FILTER_VALIDATE_INT);
+        if ($unitId === false || $unitId <= 0) throw new DomainException('La unidad de medida no es válida.');
+        $unit = $connection->prepare('SELECT id_unidad FROM unidades_medida WHERE id_unidad=?');
+        $unit->bind_param('i', $unitId);
+    } else {
+        $legacy = strtoupper(trim((string)($data['unidad_medida'] ?? 'UNIDAD')));
+        $symbols = ['UNIDAD' => 'UN', 'KILOGRAMO' => 'KG', 'GRAMO' => 'G', 'LITRO' => 'LT'];
+        $symbol = $symbols[$legacy] ?? $legacy;
+        $unit = $connection->prepare('SELECT id_unidad FROM unidades_medida WHERE simbolo=? OR nombre=? LIMIT 1');
+        $unit->bind_param('ss', $symbol, $legacy);
+    }
+    $unit->execute();
+    $row = $unit->get_result()->fetch_assoc();
+    $unit->close();
+    if (!$row) throw new DomainException('La unidad de medida no existe.');
+    return (int)$row['id_unidad'];
+}
+
 foreach ($operations as $operation) {
     $uuid = is_array($operation) ? ($operation['uuid'] ?? '') : '';
     if (!is_string($uuid) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $uuid)) {
@@ -150,35 +172,31 @@ foreach ($operations as $operation) {
 
         if ($type === 'INSERT') {
             $name = trim((string)($data['nombre'] ?? ''));
-            $code = isset($data['codigo']) && $data['codigo'] !== '' ? trim((string)$data['codigo']) : null;
-            $unit = trim((string)($data['unidad_medida'] ?? 'UNIDAD'));
+            $code = isset($data['codigo_barra']) ? trim((string)$data['codigo_barra']) : (isset($data['codigo']) ? trim((string)$data['codigo']) : null);
             $cost = filter_var($data['precio_costo'] ?? null, FILTER_VALIDATE_FLOAT);
             $price = filter_var($data['precio_venta'] ?? null, FILTER_VALIDATE_FLOAT);
             $minimum = filter_var($data['stock_minimo'] ?? 5, FILTER_VALIDATE_FLOAT);
-            if ($name === '' || strlen($name) > 150 || strlen((string)$code) > 80 || $unit === '' || strlen($unit) > 30 || $cost === false || $price === false || $minimum === false || $cost < 0 || $price <= 0 || $price < $cost || $minimum < 0) {
+            if ($name === '' || strlen($name) > 100 || strlen((string)$code) > 50 || $cost === false || $price === false || $minimum === false || $cost < 0 || $price <= 0 || $price < $cost || $minimum < 0) {
                 throw new DomainException('Datos de producto inválidos.');
             }
-            $insert = $connection->prepare('INSERT INTO productos (nombre, codigo, unidad_medida, precio_costo, precio_venta, stock_minimo) VALUES (?, ?, ?, ?, ?, ?)');
-            $insert->bind_param('sssddd', $name, $code, $unit, $cost, $price, $minimum);
+            $unitId = syncUnitId($connection, $data);
+            $insert = $connection->prepare('INSERT INTO productos (nombre, codigo_barra, id_unidad, precio_costo, precio_venta, stock_minimo) VALUES (?, ?, ?, ?, ?, ?)');
+            $insert->bind_param('ssiddd', $name, $code, $unitId, $cost, $price, $minimum);
             $insert->execute();
             $recordId = (int)$connection->insert_id;
             $insert->close();
-            $stock = $connection->prepare('INSERT INTO stock (id_sucursal, id_producto, cantidad) SELECT id_sucursal, ?, 0 FROM sucursales WHERE activa=1');
-            $stock->bind_param('i', $recordId);
-            $stock->execute();
-            $stock->close();
         } elseif ($type === 'UPDATE') {
             $name = trim((string)($data['nombre'] ?? ''));
-            $code = isset($data['codigo']) && $data['codigo'] !== '' ? trim((string)$data['codigo']) : null;
-            $unit = trim((string)($data['unidad_medida'] ?? 'UNIDAD'));
+            $code = isset($data['codigo_barra']) ? trim((string)$data['codigo_barra']) : (isset($data['codigo']) ? trim((string)$data['codigo']) : null);
             $cost = filter_var($data['precio_costo'] ?? null, FILTER_VALIDATE_FLOAT);
             $price = filter_var($data['precio_venta'] ?? null, FILTER_VALIDATE_FLOAT);
             $minimum = filter_var($data['stock_minimo'] ?? 5, FILTER_VALIDATE_FLOAT);
-            if ($name === '' || strlen($name) > 150 || strlen((string)$code) > 80 || $unit === '' || strlen($unit) > 30 || $cost === false || $price === false || $minimum === false || $cost < 0 || $price <= 0 || $price < $cost || $minimum < 0) {
+            if ($name === '' || strlen($name) > 100 || strlen((string)$code) > 50 || $cost === false || $price === false || $minimum === false || $cost < 0 || $price <= 0 || $price < $cost || $minimum < 0) {
                 throw new DomainException('Datos de producto inválidos.');
             }
-            $update = $connection->prepare('UPDATE productos SET nombre=?, codigo=?, unidad_medida=?, precio_costo=?, precio_venta=?, stock_minimo=? WHERE id_producto=?');
-            $update->bind_param('sssdddi', $name, $code, $unit, $cost, $price, $minimum, $recordId);
+            $unitId = syncUnitId($connection, $data);
+            $update = $connection->prepare('UPDATE productos SET nombre=?, codigo_barra=?, id_unidad=?, precio_costo=?, precio_venta=?, stock_minimo=? WHERE id_producto=?');
+            $update->bind_param('ssidddi', $name, $code, $unitId, $cost, $price, $minimum, $recordId);
             $update->execute();
             if ($update->affected_rows < 0) {
                 throw new RuntimeException('No se pudo actualizar el producto.');

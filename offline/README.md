@@ -4,7 +4,7 @@ El módulo guarda operaciones en IndexedDB (`OfflineDB`) mediante Dexie.js. La i
 
 ## Instalación
 
-1. Ejecutá `offline/schema.sql` una vez sobre la misma base MySQL/MariaDB configurada en `config/database.php`. La migración crea `sync_log` (UUID único y huella del payload para idempotencia), `sync_versions` (versión de registro para conflictos) y triggers que detectan cambios hechos por las pantallas online de productos.
+1. Ejecutá `MIGRACION_3FN.sql` sobre una copia de la base legacy y verificá la fase de datos antes de retirar columnas antiguas. Luego ejecutá `offline/schema.sql` sobre la base configurada en `config/database.php`. El segundo script crea `sync_log` y `sync_versions`, además de los triggers de sincronización de productos.
 2. Iniciá sesión y abrí `offline/controlador_offline.php`.
 3. Abrí el módulo una primera vez con conexión para descargar Dexie.js 4.0.8 y registrar el Service Worker. El shell offline se sirve después desde `offline/offline.html`; se requiere HTTPS, salvo en `localhost`.
 4. Background Sync depende del navegador. Si no está disponible, la cola se procesa al volver a abrir el módulo o cuando se dispara el evento `online`.
@@ -32,7 +32,7 @@ window.OFFLINE_CONFIG = {
 (async function () {
     const offlineManager = new OfflineManager();
     await offlineManager.queueOperation('INSERT', 'productos', {
-        nombre: 'Producto de prueba', codigo: 'DEMO-001', unidad_medida: 'UNIDAD',
+        nombre: 'Producto de prueba', codigo_barra: 'DEMO-001', id_unidad: 1,
         precio_costo: 10, precio_venta: 15, stock_minimo: 5
     });
 })();
@@ -49,7 +49,7 @@ Cada fila contiene `uuid`, `type` (`INSERT`/`UPDATE`/`DELETE`), `table`, `data`,
 
 Para conservar datos del servidor destinados a lectura offline: `await offlineManager.cacheData('productos', productos)` y, sin red, recuperarlos con `await offlineManager.getCachedData('productos')`.
 
-`includes/helpers.php` ofrece `generateUUID()`, `logSyncOperation()` e `isOnline($connection)`. Este último informa si el servidor puede consultar MySQL; el estado de conectividad del navegador se obtiene con `navigator.onLine` y los eventos `online`/`offline`.
+`includes/helpers.php` ofrece `logSyncOperation()` y `run()`; `config/database.php` ofrece `db_try_connect()` para endpoints que responden con error JSON si MySQL no está disponible. El estado de conectividad del navegador se obtiene con `navigator.onLine` y los eventos `online`/`offline`.
 
 ## Flujo de sincronización
 

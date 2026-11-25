@@ -18,16 +18,6 @@ if (($_SESSION['rol'] ?? '') !== 'LOCAL') { header('Location: ' . $rootUrl . '/i
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 
 $conn = db_connect();
-if (($_GET['sec'] ?? '') === 'historial' || (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['accion'] ?? '') === 'confirmar_venta')) {
-    $conn->query("CREATE TABLE IF NOT EXISTS venta_pagos (
-        id_venta_pago INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-        id_venta INT NOT NULL,
-        nombre_forma VARCHAR(120) NOT NULL,
-        monto_base DECIMAL(12,2) NOT NULL,
-        monto_final DECIMAL(12,2) NOT NULL,
-        INDEX idx_venta_pagos_venta (id_venta)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-}
 function ir($sec, $msg, $err = false){
     global $rootUrl;
     header('Location: controlador_local.php?sec='.$sec.'&'.($err?'err':'msg').'='.urlencode($msg));
@@ -45,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'confirmar_venta' => 'ventas.php',
         'enviar_traslado' => 'movimientos.php',
         'recibir_traslado' => 'movimientos.php',
+        'aceptar_solicitud_traslado' => 'movimientos.php',
         'cerrar_caja' => 'caja.php',
         'abrir_caja' => 'caja.php',
     ];
@@ -60,7 +51,27 @@ if (!is_string($sec) || !in_array($sec, ['ventas', 'movimientos', 'cierre', 'his
     $sec = 'ventas';
 }
 
-$cajaAbierta = run($conn, "SELECT * FROM cierres_caja WHERE id_sucursal=? AND estado='ABIERTA'", 'i', [$SUC])->fetch_assoc();
+// CAMBIO: recordar por sucursal el mayor traslado pendiente visto en esta sesión.
+$claveTrasladosVistos = 'traslados_vistos_hasta_' . $SUC;
+$maxTrasladoPendiente = (int)run($conn, "SELECT COALESCE(MAX(t.id_traslado), 0) ultimo
+    FROM traslados t JOIN estados_traslado et ON et.id_estado=t.id_estado
+    WHERE t.id_sucursal_destino=? AND et.nombre='EN_TRANSITO'", 'i', [$SUC])->fetch_assoc()['ultimo'];
+$maxSolicitudPendiente = (int)run($conn, 'SELECT COALESCE(MAX(id_solicitud), 0) ultimo
+    FROM solicitudes_traslado WHERE id_sucursal_origen=? AND id_traslado IS NULL', 'i', [$SUC])->fetch_assoc()['ultimo'];
+if ($sec === 'movimientos') {
+    $_SESSION[$claveTrasladosVistos] = max((int)($_SESSION[$claveTrasladosVistos] ?? 0), $maxTrasladoPendiente);
+    $_SESSION['solicitudes_traslado_vistas_hasta_' . $SUC] = max(
+        (int)($_SESSION['solicitudes_traslado_vistas_hasta_' . $SUC] ?? 0),
+        $maxSolicitudPendiente
+    );
+}
+$hayTrasladosSinVer = $maxTrasladoPendiente > (int)($_SESSION[$claveTrasladosVistos] ?? 0)
+    || $maxSolicitudPendiente > (int)($_SESSION['solicitudes_traslado_vistas_hasta_' . $SUC] ?? 0);
+
+// CAMBIO: el cierre usa tabla singular y lookup de estados, sin ENUM.
+$cajaAbierta = run($conn, "SELECT c.* FROM cierre_caja c
+    JOIN estados_cierre ec ON ec.id_estado=c.id_estado
+    WHERE c.id_sucursal=? AND ec.nombre='ABIERTA'", 'i', [$SUC])->fetch_assoc();
 $productos = [];
 $formas = [];
 
@@ -79,7 +90,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POS | <?= h($SUC_NOMBRE); ?> | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/local.css?v=3">
+<link rel="stylesheet" href="../styles/local.css?v=5">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">
@@ -92,9 +103,10 @@ $iconosNav = [
         </div>
         <nav>
             <?php foreach ($titulos as $k => $t): ?>
-                <a class="nav-item <?= $sec === $k ? 'activo' : ''; ?>" href="?sec=<?= $k; ?>">
+                <a class="nav-item <?= $sec === $k ? 'activo' : ''; ?> <?= $k === 'movimientos' && $hayTrasladosSinVer ? 'tiene-notificacion' : ''; ?>" href="?sec=<?= $k; ?>" <?= $k === 'movimientos' && $hayTrasladosSinVer ? 'aria-label="Movimientos internos: hay recepciones nuevas sin ver"' : ''; ?>>
                     <span class="nav-icon"><?= $iconosNav[$k] ?? ''; ?></span>
                     <span><?= $t; ?></span>
+                    <?php if ($k === 'movimientos' && $hayTrasladosSinVer): ?><span class="nav-notificacion" aria-hidden="true">NUEVO</span><?php endif; ?>
                 </a>
             <?php endforeach; ?>
         </nav>
@@ -130,7 +142,8 @@ var carrito = [], pagos = [];
 function $(id){ return document.getElementById(id); }
 function fmon(n){ return '$ ' + Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 function fcant(n){ return Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
-function frac(p){ return p.unidad_medida === 'KG' || p.unidad_medida === 'LITRO'; }
+// CAMBIO: unidades fraccionables según el símbolo del catálogo normalizado.
+function frac(p){ return ['KG', 'G', 'LT'].indexOf(p.unidad_medida) !== -1; }
 function toast(t, tipo){ var d = document.createElement('div'); d.className = 'toast ' + (tipo || 'ok'); d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3500); }
 
 function renderProductos(f){

@@ -22,7 +22,8 @@ $conn = db_connect();
 /* ---------------- SETUP de un solo uso ---------------- */
 if (SETUP_HASHES) {
     $conn->query("UPDATE usuarios SET usuario = 'local_sur' WHERE usuario = 'local_ sur'");
-    $stmt = $conn->prepare('UPDATE usuarios SET password_hash = ? WHERE usuario = ?');
+    // CAMBIO: credenciales y tabla de roles coinciden con el esquema normalizado.
+    $stmt = $conn->prepare('UPDATE usuarios SET `contraseña` = ? WHERE usuario = ?');
     foreach ([
         ['admin',        'admin123'],
         ['local_centro', 'local123'],
@@ -54,10 +55,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $usuario = trim($_POST['usuario'] ?? '');
         $stmt = $conn->prepare(
-            'SELECT u.id_usuario, u.usuario, u.password_hash, u.nombre_completo,
-                    u.activo, u.id_sucursal, r.nombre AS rol, s.nombre AS sucursal
+            'SELECT u.id_usuario, u.usuario, u.`contraseña` AS password_hash, u.nombre_completo,
+                    u.activo, u.id_sucursal,
+                    CASE WHEN r.id_rol=1 THEN \'ADMIN\' ELSE \'LOCAL\' END AS rol,
+                    s.nombre AS sucursal
              FROM usuarios u
-             JOIN roles r           ON r.id_rol = u.id_rol
+             JOIN rol r              ON r.id_rol = u.id_rol
              LEFT JOIN sucursales s ON s.id_sucursal = u.id_sucursal
              WHERE u.usuario = ?'
         );

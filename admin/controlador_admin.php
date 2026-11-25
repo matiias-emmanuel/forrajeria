@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'toggle_forma_pago' => 'pagos.php',
         'nueva_sucursal' => 'sucursales.php',
         'toggle_sucursal' => 'sucursales.php',
+        'solicitar_traslado' => 'panel.php',
     ];
     if (!is_string($acc) || !isset($acciones[$acc])) ir('panel', 'Acción no reconocida.', true);
     require __DIR__ . '/acciones/' . $acciones[$acc];
@@ -68,7 +69,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Panel Administrador | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/admin.css?v=2">
+<link rel="stylesheet" href="../styles/admin.css?v=3">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">
@@ -112,9 +113,11 @@ $iconosNav = [
 <script>
 function abrirFormaPago(f) {
     document.getElementById('fpNombre').textContent = f.nombre;
+    document.getElementById('fpNombreInput').value = f.nombre;
     document.getElementById('fpId').value = f.id_forma_pago;
     document.getElementById('fpRecargo').value = f.comision_añadida;
     document.getElementById('fpDescuento').value = f.descuento;
+    actualizarExclusionPorcentajes('editar');
     document.getElementById('modalFormaPago').hidden = false;
 }
 
@@ -124,7 +127,8 @@ function abrirProducto(p) {
     document.getElementById('prodId').value = esEdicion ? p.id_producto : 0;
     document.getElementById('prodNombre').value = esEdicion ? p.nombre : '';
     document.getElementById('prodCodigo').value = esEdicion ? (p.codigo || '') : '';
-    document.getElementById('prodUnidad').value = esEdicion ? p.unidad_medida : 'UNIDAD';
+    // CAMBIO: el selector trabaja con la clave foránea de unidades_medida.
+    document.getElementById('prodUnidad').value = esEdicion ? p.id_unidad : document.getElementById('prodUnidad').options[0].value;
     document.getElementById('prodCosto').value = esEdicion ? p.precio_costo : '';
     document.getElementById('prodVenta').value = esEdicion ? p.precio_venta : '';
     document.getElementById('prodMin').value = esEdicion ? p.stock_minimo : 5;
