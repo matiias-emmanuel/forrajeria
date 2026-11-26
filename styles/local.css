@@ -57,6 +57,9 @@ main{padding:1.5rem;flex:1}
 .campo-mini select,.campo-mini input,.campo-mini textarea{width:100%;padding:.6rem .7rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.9rem;background:#fff;font-family:inherit}
 .aviso-caja-cerrada{background:#FEF2F2;border:1px solid var(--error);color:var(--error);border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;font-weight:600;font-size:.9rem}
 .pos-grid{display:grid;grid-template-columns:minmax(520px,1fr) 400px;gap:1.25rem;align-items:start}
+.offline-pos-entry{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:1rem;padding:.8rem 1rem;border:1px solid var(--amarillo-borde);border-radius:12px;background:#FFFBEB;font-size:.85rem}
+.offline-pos-entry .btn-mini{text-decoration:none}
+.offline-pos-entry p{flex-basis:100%;margin:0;color:var(--error)}
 .buscador input{width:100%;padding:.72rem 1rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.95rem;margin-bottom:1rem}
 .productos-grid{display:grid;grid-template-columns:1fr;gap:0;height:auto;overflow:visible}
 .producto-card{border:0;border-bottom:1px solid rgba(154,52,18,.35);border-radius:10px;padding:.4rem .7rem;background:var(--naranja);color:#ffff;cursor:pointer;transition:filter .15s}

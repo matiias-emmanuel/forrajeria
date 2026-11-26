@@ -5,22 +5,22 @@ El módulo guarda operaciones en IndexedDB (`OfflineDB`) mediante Dexie.js. La i
 ## Instalación
 
 1. Ejecutá `MIGRACION_3FN.sql` sobre una copia de la base legacy y verificá la fase de datos antes de retirar columnas antiguas. Luego ejecutá `offline/schema.sql` sobre la base configurada en `config/database.php`. El segundo script crea `sync_log` y `sync_versions`, además de los triggers de sincronización de productos.
-2. Iniciá sesión y abrí `offline/controlador_offline.php`.
-3. Abrí el módulo una primera vez con conexión para descargar Dexie.js 4.0.8 y registrar el Service Worker. El shell offline se sirve después desde `offline/offline.html`; se requiere HTTPS, salvo en `localhost`.
-4. Background Sync depende del navegador. Si no está disponible, la cola se procesa al volver a abrir el módulo o cuando se dispara el evento `online`.
+2. Iniciá sesión. El POS online existente mantiene su flujo habitual. Para preparar ventas offline, abrí `local/controlador_local.php?sec=ventas` con conexión y usá «Preparar / abrir POS offline» una vez en cada dispositivo.
+3. La primera visita con conexión descarga Dexie.js 4.0.8, guarda el catálogo, los medios de pago y la caja abierta, y registra el Service Worker. El POS offline se abre desde `offline/pos.html`; se requiere HTTPS, salvo en `localhost`.
+4. Background Sync depende del navegador. Si no está disponible, las ventas se sincronizan al abrir el POS offline o cuando se recupera la conexión mientras el POS sigue abierto.
 
 No se ejecuta DDL desde `db_connect()`: el usuario de producción no necesita permisos para modificar el esquema en cada petición.
 
 ## Integración en un módulo
 
-Incluí Dexie y el manager en una pantalla autenticada que exponga el token CSRF y la ruta correcta del endpoint. Desde `admin/` configurá también `serviceWorkerUrl: '../offline/js/sync-service.js'` y `serviceWorkerScope: '../offline/'`. Las operaciones deben encolarse explícitamente; el Service Worker cachea assets y activa Background Sync, pero no intercepta POST arbitrarios para evitar que una petición de venta, stock o pago se reproduzca fuera de sus validaciones:
+Incluí Dexie y el manager en una pantalla autenticada que exponga el token CSRF y la ruta correcta del endpoint. Desde `admin/` configurá también `serviceWorkerUrl: '../offline/sync-service.js'` y `serviceWorkerScope: '../offline/'`. Las operaciones deben encolarse explícitamente; el Service Worker cachea assets y activa Background Sync, pero no intercepta POST arbitrarios para evitar que una petición de venta, stock o pago se reproduzca fuera de sus validaciones:
 
 ```html
 <script>
 window.OFFLINE_CONFIG = {
     syncUrl: '../offline/acciones/sync.php',
     queueUrl: '../offline/acciones/queue.php',
-    serviceWorkerUrl: '../offline/js/sync-service.js',
+    serviceWorkerUrl: '../offline/sync-service.js',
     serviceWorkerScope: '../offline/',
     csrf: 'TOKEN_CSRF_DE_LA_SESION',
     canSync: true
@@ -41,7 +41,9 @@ window.OFFLINE_CONFIG = {
 
 Antes de usarlo desde `admin` u otra pantalla, configurá `window.OFFLINE_CONFIG` con `syncUrl`, `csrf` y `canSync`, como hace `pantallas/dashboard.php`. Para UPDATE/DELETE de productos incluí `id_producto`; el DELETE es lógico (`activo=0`). No encoles contraseñas, datos de pago ni información sensible: IndexedDB es accesible a cualquier script del mismo origen.
 
-El endpoint solo admite ahora `productos`, y valida campos, permisos, CSRF, tamaño del lote (50), tamaño del cuerpo y límite de 30 lotes por minuto y sesión. Las operaciones offline indican a los triggers que no dupliquen la versión, pues el endpoint registra la marca del cliente al confirmar la transacción. Para habilitar otra entidad, agregá un manejador explícito, sus reglas de autorización y transacción en `acciones/sync.php`; nunca uses el nombre de tabla recibido para construir SQL.
+El endpoint genérico solo admite `productos` y valida campos, permisos, CSRF, tamaño del lote (50), tamaño del cuerpo y límite de 30 lotes por minuto y sesión. Las ventas usan el endpoint específico `acciones/sync-sales.php`: cada venta se guarda localmente con UUID, se sincroniza como una transacción que registra venta, pagos, detalle y movimientos de stock, y es idempotente. El endpoint comprueba que la caja original siga abierta y que precios, medios de pago y stock coincidan con el servidor. Si detecta una diferencia, conserva la venta en el dispositivo como «Requiere revisión»; no la descarta ni permite que el stock del servidor quede negativo.
+
+Las ventas guardadas localmente son provisionales hasta que el servidor las confirme. Si hay ventas pendientes o con conflicto, no borres los datos del navegador ni elimines la operación: un responsable debe revisar el motivo y decidir cómo conciliarla. «Reintentar» vuelve a ejecutar las validaciones; no reasigna la venta a otra caja ni modifica stock o precios. Una sesión expirada requiere volver a iniciar sesión con conexión antes de reintentar.
 
 ## Contrato de cola
 

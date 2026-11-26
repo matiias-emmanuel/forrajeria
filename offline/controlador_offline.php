@@ -17,6 +17,7 @@ $conn = db_try_connect();
 $csrfToken = $_SESSION['csrf'];
 $userRole = $_SESSION['rol'];
 $canSync = $userRole === 'ADMIN';
+$canSyncSales = $userRole === 'LOCAL';
 $serverOnline = isOnline($conn);
 require __DIR__ . '/pantallas/dashboard.php';
 if ($conn) {

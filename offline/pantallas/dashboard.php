@@ -1,9 +1,12 @@
 <?php
 $offlineConfig = [
     'syncUrl' => 'acciones/sync.php',
+    'salesSyncUrl' => 'acciones/sync-sales.php',
+    'posDataUrl' => 'acciones/pos-data.php',
     'queueUrl' => 'acciones/queue.php',
     'csrf' => $csrfToken,
     'canSync' => $canSync,
+    'canSyncSales' => $canSyncSales,
     'serverOnline' => $serverOnline,
 ];
 ?>
@@ -24,6 +27,7 @@ $offlineConfig = [
     <header class="offline-header">
         <div>
             <a class="back-link" href="<?= $userRole === 'ADMIN' ? '../admin/controlador_admin.php' : '../local/controlador_local.php'; ?>">Volver al sistema</a>
+            <?php if ($canSyncSales): ?><a class="back-link" href="pos.html" style="margin-left:14px">Abrir POS offline</a><?php endif; ?>
             <h1>Operación sin conexión</h1>
         </div>
         <span id="connectionBadge" class="connection-badge" role="status" aria-live="polite">
@@ -34,13 +38,15 @@ $offlineConfig = [
     <section class="summary-row" aria-label="Resumen de sincronización">
         <div class="summary-item"><span class="summary-label">Pendientes</span><strong id="pendingCount">0</strong></div>
         <div class="summary-item"><span class="summary-label">Con error</span><strong id="failedCount">0</strong></div>
-        <button id="syncNow" class="sync-button" type="button" <?= $canSync ? '' : 'disabled title="La sincronización de escritura está habilitada para administradores."'; ?>>
+        <button id="syncNow" class="sync-button" type="button" <?= ($canSync || $canSyncSales) ? '' : 'disabled title="La sincronización de escritura no está habilitada para este rol."'; ?>>
             <span aria-hidden="true">↻</span> Sincronizar ahora
         </button>
     </section>
 
-    <?php if (!$canSync): ?>
-    <p class="notice">La cola local está disponible en este navegador. La sincronización de cambios del catálogo está habilitada únicamente para administradores.</p>
+    <?php if (!$canSync && !$canSyncSales): ?>
+    <p class="notice">La cola local está disponible en este navegador, pero este rol no puede sincronizar operaciones.</p>
+    <?php elseif (!$canSync): ?>
+    <p class="notice">Las ventas offline se sincronizan desde el POS. La sincronización del catálogo sigue habilitada únicamente para administradores.</p>
     <?php endif; ?>
 
     <div id="offlineNotice" class="offline-notice" hidden>Sin conexión. Los cambios compatibles se guardarán en este dispositivo.</div>

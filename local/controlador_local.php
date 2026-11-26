@@ -135,6 +135,33 @@ $iconosNav = [
 
 <?php if ($sec === 'ventas'): ?>
 <script>
+window.OFFLINE_CONFIG = {
+    syncUrl: '../offline/acciones/sync.php',
+    salesSyncUrl: '../offline/acciones/sync-sales.php',
+    posDataUrl: '../offline/acciones/pos-data.php',
+    queueUrl: '../offline/acciones/queue.php',
+    serviceWorkerUrl: '../offline/sync-service.js',
+    serviceWorkerScope: '../offline/',
+    csrf: <?= json_encode($_SESSION['csrf']); ?>,
+    canSync: false,
+    canSyncSales: true
+};
+window.OFFLINE_POS_BOOTSTRAP = <?= json_encode([
+    'csrf' => $_SESSION['csrf'],
+    'branchId' => $SUC,
+    'branchName' => $SUC_NOMBRE,
+    'userId' => (int)$_SESSION['id_usuario'],
+    'userName' => (string)$_SESSION['usuario'],
+    'cashRegisterId' => $cajaAbierta ? (int)$cajaAbierta['id_cierre'] : null,
+    'products' => $productos,
+    'paymentMethods' => $formas,
+    'fetchedAt' => gmdate(DATE_ATOM),
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
+<script defer src="../offline/js/offline-manager.js"></script>
+<script defer src="../offline/js/pos-cache.js"></script>
+<script>
 var PRODUCTOS = <?= json_encode($productos, JSON_UNESCAPED_UNICODE); ?>;
 var FORMAS = <?= json_encode($formas, JSON_UNESCAPED_UNICODE); ?>;
 var CAJA_ABIERTA = <?= $cajaAbierta ? 'true' : 'false'; ?>;
@@ -244,6 +271,40 @@ function confirmar(){
     if (!pagos.length) return toast('Debés seleccionar al menos un medio de pago (RF01).', 'error');
     var t = calc();
     if (t.rest > 0.009) return toast('Falta asignar ' + fmon(t.rest) + ' al pago.', 'error');
+    if (!navigator.onLine && window.offlineSalesManager) {
+        var sale = {
+            branchId: <?= $SUC; ?>,
+            cashRegisterId: <?= $cajaAbierta ? (int)$cajaAbierta['id_cierre'] : 'null'; ?>,
+            lines: carrito.map(function(i){
+                var product = PRODUCTOS.find(function(p){ return p.id_producto === i.id; });
+                return {
+                    id: i.id,
+                    name: product.nombre,
+                    unit: product.unidad_medida,
+                    quantity: i.cant,
+                    unitPrice: Number(product.precio_venta)
+                };
+            }),
+            payments: pagos.map(function(payment){
+                var method = FORMAS.find(function(item){ return item.id_forma_pago === payment.fp; });
+                return { id: payment.fp, name: method.nombre, base: payment.base };
+            })
+        };
+        var confirmButton = $('btnConfirmar');
+        confirmButton.disabled = true;
+        window.offlineSalesManager.queueSale(sale).then(function(){
+            carrito = [];
+            pagos = [];
+            renderCarrito();
+            toast('Venta guardada como provisional. Se sincronizará cuando haya conexión.', 'ok');
+        }).catch(function(error){
+            toast(error.message || 'No se pudo guardar la venta en este dispositivo.', 'error');
+        }).finally(function(){ confirmButton.disabled = false; });
+        return;
+    }
+    if (!navigator.onLine) {
+        return toast('No se pudo iniciar el modo offline. Abrí el POS offline desde el enlace y reintentá.', 'error');
+    }
     $('inpItems').value = JSON.stringify(carrito.map(function(i){ return { id: i.id, cant: i.cant }; }));
     $('inpPagos').value = JSON.stringify(pagos);
     $('formVenta').hidden = false;

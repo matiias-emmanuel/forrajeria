@@ -95,7 +95,8 @@
         manager.dbReady.then(function () {
             manager.db.cached_data.put({ key: 'csrf', value: window.OFFLINE_CONFIG.csrf, updatedAt: Date.now() });
             manager.db.cached_data.put({ key: 'canSync', value: window.OFFLINE_CONFIG.canSync, updatedAt: Date.now() });
-            syncButton.disabled = !window.OFFLINE_CONFIG.canSync;
+            manager.db.cached_data.put({ key: 'canSyncSales', value: window.OFFLINE_CONFIG.canSyncSales, updatedAt: Date.now() });
+            syncButton.disabled = !window.OFFLINE_CONFIG.canSync && !window.OFFLINE_CONFIG.canSyncSales;
             renderQueue(manager); loadHistory(); manager.updateConnection();
         });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) { renderQueue(manager); loadHistory(); } });

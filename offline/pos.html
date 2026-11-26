@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c2410c">
+<title>POS offline | Forrajería los Primos</title>
+<link rel="stylesheet" href="../styles/offline.css">
+<script>
+window.OFFLINE_CONFIG = {
+    syncUrl: 'acciones/sync.php',
+    salesSyncUrl: 'acciones/sync-sales.php',
+    posDataUrl: 'acciones/pos-data.php',
+    queueUrl: 'acciones/queue.php',
+    serviceWorkerUrl: 'sync-service.js',
+    serviceWorkerScope: './',
+    canSync: false,
+    canSyncSales: true,
+    deferSync: true
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
+<script defer src="js/offline-manager.js"></script>
+<script defer src="js/pos-app.js"></script>
+</head>
+<body>
+<main class="offline-shell offline-pos-shell">
+    <header class="offline-header">
+        <div>
+            <a class="back-link" href="../local/controlador_local.php?sec=ventas">Volver al POS online</a>
+            <h1>Punto de venta</h1>
+            <p id="posContext" class="pos-context">Cargando datos guardados…</p>
+        </div>
+        <span id="connectionBadge" class="connection-badge is-offline" role="status" aria-live="polite">
+            <span class="connection-dot" aria-hidden="true"></span><span id="connectionText">Sin conexión</span>
+        </span>
+    </header>
+
+    <div id="offlineNotice" class="offline-notice" hidden>Sin conexión. Las ventas se guardan en este dispositivo y quedan provisionales hasta sincronizar.</div>
+    <div id="posMessage" class="pos-message" role="status" aria-live="polite" hidden></div>
+    <p id="moduleError" class="module-error" role="alert" hidden></p>
+
+    <section class="offline-pos-grid">
+        <div class="pos-panel">
+            <label class="pos-search-label" for="productSearch">Buscar productos</label>
+            <input id="productSearch" class="pos-search" type="search" autocomplete="off" placeholder="Nombre o código…">
+            <div id="productList" class="pos-product-list"></div>
+        </div>
+        <div class="pos-panel">
+            <h2>Venta actual</h2>
+            <div id="cartList" class="pos-cart-list"></div>
+            <h3>Medios de pago</h3>
+            <div id="paymentButtons" class="pos-payment-buttons"></div>
+            <div id="paymentList" class="pos-payment-list"></div>
+            <div class="pos-totals">
+                <div><span>Subtotal</span><strong id="subtotalAmount">$ 0,00</strong></div>
+                <div id="discountRow" hidden><span>Descuentos</span><strong id="discountAmount"></strong></div>
+                <div id="commissionRow" hidden><span>Recargos</span><strong id="commissionAmount"></strong></div>
+                <div><span>Restante</span><strong id="remainingAmount">$ 0,00</strong></div>
+                <div class="pos-grand-total"><span>Total</span><strong id="totalAmount">$ 0,00</strong></div>
+            </div>
+            <button id="confirmSale" class="sync-button pos-confirm" type="button" disabled>Registrar venta provisional</button>
+        </div>
+    </section>
+
+    <section class="content-section">
+        <div class="section-heading">
+            <div><p class="eyebrow">Este dispositivo</p><h2>Ventas pendientes y revisión</h2></div>
+            <button id="syncSales" class="sync-button" type="button">Sincronizar ventas</button>
+        </div>
+        <div id="salesQueue" class="sales-queue"><p class="empty-state">Cargando ventas…</p></div>
+    </section>
+</main>
+</body>
+</html>

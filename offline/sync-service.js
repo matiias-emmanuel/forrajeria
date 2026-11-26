@@ -1,7 +1,7 @@
 'use strict';
 
-var CACHE_NAME = 'forrajeria-offline-v1';
-var PRECACHE_URLS = ['../../styles/offline.css', './offline-manager.js', './queue-ui.js', './offline.html'];
+var CACHE_NAME = 'forrajeria-offline-v2';
+var PRECACHE_URLS = ['../styles/offline.css', './js/offline-manager.js', './js/queue-ui.js', './offline.html', './pos.html', './js/pos-app.js'];
 var DB_NAME = 'OfflineDB';
 
 self.addEventListener('install', function (event) {
@@ -28,7 +28,12 @@ self.addEventListener('fetch', function (event) {
     if (requestUrl.origin === self.location.origin && !isNavigation && !isStaticAsset) return;
     if (isNavigation) {
         event.respondWith(fetch(event.request).catch(function () {
-            return caches.match(new URL('offline.html', self.registration.scope).toString()).then(function (page) { return page || Response.error(); });
+            return caches.match(event.request).then(function (page) {
+                if (page) return page;
+                return caches.match(new URL('offline.html', self.registration.scope).toString()).then(function (fallback) {
+                    return fallback || Response.error();
+                });
+            });
         }));
         return;
     }
@@ -50,7 +55,7 @@ self.addEventListener('sync', function (event) {
 
 function openOfflineDatabase() {
     return new Promise(function (resolve, reject) {
-        var request = indexedDB.open(DB_NAME, 1);
+        var request = indexedDB.open(DB_NAME);
         request.onupgradeneeded = function () {
             var database = request.result;
             if (!database.objectStoreNames.contains('pending_operations')) {
@@ -66,6 +71,13 @@ function openOfflineDatabase() {
                 var cached = database.createObjectStore('cached_data', { keyPath: 'key' });
                 cached.createIndex('updatedAt', 'updatedAt');
             }
+            if (!database.objectStoreNames.contains('pending_sales')) {
+                var sales = database.createObjectStore('pending_sales', { keyPath: 'id', autoIncrement: true });
+                sales.createIndex('uuid', 'uuid', { unique: true });
+                sales.createIndex('status', 'status');
+                sales.createIndex('createdAt', 'createdAt');
+                sales.createIndex('attempts', 'attempts');
+            }
         };
         request.onsuccess = function () { resolve(request.result); };
         request.onerror = function () { reject(request.error); };
@@ -74,10 +86,22 @@ function openOfflineDatabase() {
 
 function readQueuedOperations(database) {
     return new Promise(function (resolve, reject) {
-        var transaction = database.transaction(['pending_operations', 'cached_data'], 'readonly');
+        var stores = ['pending_operations', 'cached_data'];
+        var hasSalesStore = database.objectStoreNames.contains('pending_sales');
+        if (hasSalesStore) stores.push('pending_sales');
+        var transaction = database.transaction(stores, 'readonly');
         var operationsRequest = transaction.objectStore('pending_operations').getAll();
+        var salesRequest = hasSalesStore ? transaction.objectStore('pending_sales').getAll() : null;
         var tokenRequest = transaction.objectStore('cached_data').get('csrf');
-        transaction.oncomplete = function () { resolve({ operations: operationsRequest.result, token: tokenRequest.result && tokenRequest.result.value }); };
+        var salesPermissionRequest = transaction.objectStore('cached_data').get('canSyncSales');
+        transaction.oncomplete = function () {
+            resolve({
+                operations: operationsRequest.result,
+                sales: salesRequest ? salesRequest.result : [],
+                token: tokenRequest.result && tokenRequest.result.value,
+                canSyncSales: salesPermissionRequest.result && salesPermissionRequest.result.value
+            });
+        };
         transaction.onerror = function () { reject(transaction.error); };
     });
 }
@@ -112,6 +136,32 @@ function markBackgroundResults(database, operations, results) {
     });
 }
 
+function markBackgroundSalesResults(database, sales, results) {
+    return new Promise(function (resolve, reject) {
+        var transaction = database.transaction('pending_sales', 'readwrite');
+        var store = transaction.objectStore('pending_sales');
+        var resultMap = new Map(results.map(function (result) { return [result.uuid, result]; }));
+        sales.forEach(function (sale) {
+            var result = resultMap.get(sale.uuid);
+            if (result && result.status === 'synced') {
+                sale.status = 'synced';
+                sale.syncedAt = Date.now();
+                sale.serverSaleId = result.sale_id;
+                sale.lastError = '';
+            } else {
+                var attempts = sale.attempts + 1;
+                sale.attempts = attempts;
+                var canRetry = result && result.retryable !== false && attempts < 3;
+                sale.status = canRetry ? 'pending' : 'failed';
+                sale.lastError = result && result.error || 'La venta requiere revisión.';
+            }
+            store.put(sale);
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = function () { reject(transaction.error); };
+    });
+}
+
 async function syncFromDatabase() {
     var database = await openOfflineDatabase();
     try {
@@ -128,6 +178,23 @@ async function syncFromDatabase() {
             if (!response.ok) throw new Error('El servidor rechazó la sincronización.');
             var payload = await response.json();
             await markBackgroundResults(database, batch, payload.results || []);
+        }
+        var pendingSales = queue.sales.filter(function (sale) {
+            return sale.status === 'pending' && sale.attempts < 3;
+        }).sort(function (a, b) { return a.createdAt - b.createdAt; });
+        if (queue.canSyncSales && pendingSales.length) {
+            for (var salesOffset = 0; salesOffset < pendingSales.length; salesOffset += 20) {
+                var salesBatch = pendingSales.slice(salesOffset, salesOffset + 20);
+                var salesResponse = await fetch(new URL('acciones/sync-sales.php', self.registration.scope), {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': queue.token },
+                    body: JSON.stringify({ sales: salesBatch })
+                });
+                if (!salesResponse.ok) throw new Error('El servidor rechazó la sincronización de ventas.');
+                var salesPayload = await salesResponse.json();
+                await markBackgroundSalesResults(database, salesBatch, salesPayload.results || []);
+            }
         }
     } finally {
         database.close();
