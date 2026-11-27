@@ -30,6 +30,66 @@ if ($acc === 'nueva_sucursal') {
     ir('sucursales', 'Sucursal registrada.');
 }
 
+if ($acc === 'guardar_sucursal') {
+    $sucursalId = (int)($_POST['id'] ?? 0);
+    $nombre = trim($_POST['nombre'] ?? '');
+    $direccion = trim($_POST['direccion'] ?? '');
+    $telefono = trim($_POST['telefono'] ?? '');
+    if ($sucursalId <= 0 || $nombre === '') {
+        ir('sucursales', 'Ingresá un nombre válido para la sucursal.', true);
+    }
+    $sucursal = run($conn, 'SELECT id_sucursal, activa FROM sucursales WHERE id_sucursal=?', 'i', [$sucursalId])->fetch_assoc();
+    if (!$sucursal) {
+        ir('sucursales', 'La sucursal indicada no existe.', true);
+    }
+
+    $usuarioId = (int)($_POST['usuario_id'] ?? 0);
+    $crearUsuario = isset($_POST['crear_usuario']);
+    $usuario = trim($_POST['usuario'] ?? '');
+    $nombreEncargado = trim($_POST['nombre_enc'] ?? '');
+    $password = $_POST['password'] ?? '';
+    if ($usuarioId > 0 || $crearUsuario) {
+        if ($usuario === '' || $nombreEncargado === '' || ($usuarioId === 0 && $password === '')) {
+            ir('sucursales', 'Completá el usuario y el nombre del encargado; la contraseña es obligatoria al crear un usuario.', true);
+        }
+        if (run($conn, 'SELECT id_usuario FROM usuarios WHERE usuario=? AND id_usuario<>?', 'si', [$usuario, $usuarioId])->fetch_assoc()) {
+            ir('sucursales', 'Ese nombre de usuario ya está en uso.', true);
+        }
+    }
+    if ($usuarioId > 0 && !run($conn, 'SELECT id_usuario FROM usuarios WHERE id_usuario=? AND id_sucursal=? AND id_rol=2',
+        'ii', [$usuarioId, $sucursalId])->fetch_assoc()) {
+        ir('sucursales', 'El usuario seleccionado no pertenece a esta sucursal.', true);
+    }
+
+    $conn->begin_transaction();
+    try {
+        run($conn, 'UPDATE sucursales SET nombre=?, direccion=?, telefono=? WHERE id_sucursal=?', 'sssi',
+            [$nombre, $direccion ?: null, $telefono ?: null, $sucursalId]);
+
+        if ($usuarioId > 0) {
+            if ($password !== '') {
+                run($conn, 'UPDATE usuarios SET usuario=?, nombre_completo=?, `contraseña`=? WHERE id_usuario=?',
+                    'sssi', [$usuario, $nombreEncargado, password_hash($password, PASSWORD_DEFAULT), $usuarioId]);
+            } else {
+                run($conn, 'UPDATE usuarios SET usuario=?, nombre_completo=? WHERE id_usuario=?',
+                    'ssi', [$usuario, $nombreEncargado, $usuarioId]);
+            }
+        } elseif ($crearUsuario) {
+            run($conn, 'INSERT INTO usuarios (id_rol, id_sucursal, usuario, `contraseña`, nombre_completo, activo) VALUES (2,?,?,?,?,?)',
+                'isssi', [$sucursalId, $usuario, password_hash($password, PASSWORD_DEFAULT), $nombreEncargado, (int)$sucursal['activa']]);
+        }
+
+        $conn->commit();
+    } catch (Throwable $exception) {
+        $conn->rollback();
+        if ($exception instanceof mysqli_sql_exception && $exception->getCode() === 1062) {
+            ir('sucursales', 'Ese nombre de usuario ya está en uso.', true);
+        }
+        throw $exception;
+    }
+    ir('sucursales', 'Datos de la sucursal actualizados.');
+}
+
 if ($acc === 'toggle_sucursal') {
     $sucursalId = (int)$_POST['id'];
     $activar = (int)$_POST['activar'];

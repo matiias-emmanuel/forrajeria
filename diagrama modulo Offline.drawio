@@ -1,0 +1,88 @@
+<mxfile host="app.diagrams.net" modified="2026-11-26T17:10:00.000Z" agent="Copilot" version="24.7.17" type="device">
+  <diagram id="offline-sales-architecture" name="Modulo Offline">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1150" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="MODULO OFFLINE DE VENTAS - ARQUITECTURA Y SINCRONIZACION" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=22;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="270" y="25" width="1160" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="user" value="USUARIO LOCAL&#xa;Sesion autenticada&#xa;Sucursal + caja abierta&#xa;CSRF" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="145" width="210" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="onlinepos" value="POS online habitual&#xa;local/controlador_local.php&#xa;Online: POST existente&#xa;Offline: encola venta" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="95" width="270" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="offlinepos" value="POS offline estatico&#xa;offline/pos.html + pos-app.js&#xa;Catalogo, carrito y pagos&#xa;Venta provisional primero" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="300" width="270" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="posdata" value="PHP: pos-data.php&#xa;Solo LOCAL autenticado&#xa;Entrega snapshot + CSRF&#xa;GET; no cache HTTP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="700" y="95" width="250" height="135" as="geometry"/>
+        </mxCell>
+        <mxCell id="idb" value="NAVEGADOR: IndexedDB / Dexie&#xa;OfflineDB v2&#xa;cached_data: snapshot, CSRF, permisos&#xa;pending_sales: UUID, venta, estado, intentos&#xa;Stock reservado por ventas no sincronizadas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="700" y="325" width="330" height="175" as="geometry"/>
+        </mxCell>
+        <mxCell id="worker" value="Service Worker&#xa;offline/sync-service.js&#xa;Cachea el shell (GET)&#xa;Background Sync opcional&#xa;No intercepta POST arbitrarios" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="330" width="270" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="syncapi" value="PHP: sync-sales.php&#xa;POST + sesion + CSRF&#xa;UUID idempotente&#xa;Valida caja, stock, precio y pagos&#xa;Transaccion atomica" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="95" width="300" height="175" as="geometry"/>
+        </mxCell>
+        <mxCell id="database" value="MySQL - base de la aplicacion&#xa;Lectura snapshot: productos, stock,&#xa;unidades_medida, formas_pago, cierre_caja&#xa;&#xa;Escritura transaccional: ventas, venta_pagos,&#xa;detalle_ventas, movimientos_stock, sync_log&#xa;Requiere triggers de stock (MIGRACION_3FN.sql)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1480" y="130" width="280" height="250" as="geometry"/>
+        </mxCell>
+        <mxCell id="status" value="Respuesta servidor&#xa;synced + sale_id: confirmado&#xa;failed/conflict: queda en el dispositivo&#xa;UI muestra motivo y permite reintentar&#xa;(sin cambiar caja, precio ni stock)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="590" width="310" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="note" value="REGLA OPERATIVA&#xa;La venta offline es provisional. El servidor es la autoridad final y vuelve a validar el estado actual. Si falla la validacion, no registra stock negativo ni descarta la venta." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=15;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="320" y="590" width="600" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="prereq" value="REQUISITO DE INSTALACION&#xa;Ejecutar offline/schema.sql: crea sync_log/sync_versions.&#xa;Aplicar MIGRACION_3FN.sql y verificar los 3 triggers de movimientos_stock.&#xa;HTTPS requerido fuera de localhost." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=15;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="970" y="790" width="620" height="115" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="usa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="user" target="onlinepos">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="abre previamente" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="user" target="offlinepos">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="solicita snapshot (conexion)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="onlinepos" target="posdata">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3b" value="actualiza snapshot al abrir / recuperar conexion" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="offlinepos" target="posdata">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="snapshot JSON: catalogo, stock, caja, pagos y token" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="posdata" target="offlinepos">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4b" value="actualiza datos cacheados del POS habitual" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="posdata" target="onlinepos">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="consulta datos de sucursal" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="posdata" target="database">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="guarda/lee snapshot y ventas pendientes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="offlinepos" target="idb">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7" value="cache shell + evento sync opcional" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="worker" target="idb">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e8" value="al volver la conexion: POST lote &lt;= 20 + cookie/CSRF" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="idb" target="syncapi">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e9" value="bloquea y valida estado actual; transaccion" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="syncapi" target="database">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e10" value="resultado por UUID" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="syncapi" target="status">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e11" value="actualiza estado local" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="status" target="idb">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e12" value="Background Sync POST (cuando el navegador lo permite)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;" edge="1" parent="1" source="worker" target="syncapi">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

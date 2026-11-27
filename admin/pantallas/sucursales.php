@@ -4,6 +4,16 @@ $listSuc = run($conn, "SELECT s.*,
     (SELECT COUNT(*) FROM usuarios u WHERE u.id_sucursal=s.id_sucursal) n_usu,
     (SELECT COALESCE(SUM(v.total_venta),0) FROM ventas v WHERE v.id_sucursal=s.id_sucursal AND DATE(v.fecha_hora)=CURDATE()) venta_hoy
     FROM sucursales s ORDER BY s.id_sucursal")->fetch_all(MYSQLI_ASSOC);
+$usuariosPorSucursal = [];
+$usuariosSucursal = run($conn, 'SELECT id_usuario, id_sucursal, usuario, nombre_completo
+    FROM usuarios WHERE id_rol=2 AND id_sucursal IS NOT NULL ORDER BY id_sucursal, usuario')->fetch_all(MYSQLI_ASSOC);
+foreach ($usuariosSucursal as $usuarioSucursal) {
+    $usuariosPorSucursal[(int)$usuarioSucursal['id_sucursal']][] = [
+        'id_usuario' => (int)$usuarioSucursal['id_usuario'],
+        'usuario' => $usuarioSucursal['usuario'],
+        'nombre_completo' => $usuarioSucursal['nombre_completo'],
+    ];
+}
 ?>
 <div class="toolbar">
     <h3>Gestión de sucursales</h3>
@@ -13,12 +23,15 @@ $listSuc = run($conn, "SELECT s.*,
     <p class="nota">La desactivación es una baja lógica: conserva el histórico para reportes. Nunca se borra.</p>
     <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Dirección</th><th>Teléfono</th><th>Usuarios</th><th>Ventas hoy</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($listSuc as $s): ?>
+        <?php $s['usuarios'] = $usuariosPorSucursal[(int)$s['id_sucursal']] ?? []; ?>
         <tr class="<?= $s['activa'] ? '' : 'suc-inactiva'; ?>">
             <td><?= $s['id_sucursal']; ?></td><td><strong><?= h($s['nombre']); ?></strong></td>
             <td><?= h($s['direccion'] ?? '—'); ?></td><td><?= h($s['telefono'] ?? '—'); ?></td>
             <td class="num"><?= $s['n_usu']; ?></td><td class="num"><?= fmon($s['venta_hoy']); ?></td>
             <td><span class="badge-caja <?= $s['activa'] ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= $s['activa'] ? 'Activa' : 'Inactiva'; ?></span></td>
-            <td><form method="POST"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+            <td>
+                <button type="button" class="btn-mini" onclick='abrirSucursal(<?= json_encode($s, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>)'>Modificar</button>
+                <form method="POST" class="form-inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
                 <input type="hidden" name="accion" value="toggle_sucursal"><input type="hidden" name="id" value="<?= $s['id_sucursal']; ?>">
                 <input type="hidden" name="activar" value="<?= $s['activa'] ? 0 : 1; ?>">
                 <button class="btn-mini <?= $s['activa'] ? 'gris' : ''; ?>" <?= $s['activa'] ? 'onclick="return confirm(\'Se desactivará la sucursal y sus usuarios. ¿Continuar?\')"' : ''; ?>>
@@ -47,6 +60,44 @@ $listSuc = run($conn, "SELECT s.*,
             <div class="modal-botones">
                 <button type="button" class="btn-secundario" onclick="document.getElementById('modalSucursal').hidden=true">Cancelar</button>
                 <button class="btn-primario">Registrar sucursal</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal-overlay" id="modalEditarSucursal" hidden>
+    <div class="modal">
+        <h3>Modificar sucursal</h3>
+        <form method="POST">
+            <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+            <input type="hidden" name="accion" value="guardar_sucursal">
+            <input type="hidden" name="id" id="sucursalId">
+            <input type="hidden" name="usuario_id" id="sucursalUsuarioId">
+            <div class="form-grid">
+                <div class="campo-mini full"><label for="sucursalNombre">Nombre *</label><input type="text" name="nombre" id="sucursalNombre" required></div>
+                <div class="campo-mini"><label for="sucursalDireccion">Dirección</label><input type="text" name="direccion" id="sucursalDireccion"></div>
+                <div class="campo-mini"><label for="sucursalTelefono">Teléfono</label><input type="text" name="telefono" id="sucursalTelefono"></div>
+            </div>
+            <div class="check-bloque" id="selectorUsuarioSucursalBloque" hidden>
+                <label for="selectorUsuarioSucursal">Usuario de la sucursal</label>
+                <select id="selectorUsuarioSucursal" onchange="seleccionarUsuarioSucursal()"></select>
+            </div>
+            <div class="check-bloque" id="crearUsuarioSucursalBloque" hidden>
+                <label><input type="checkbox" name="crear_usuario" id="chkCrearUsuarioSucursal" checked onchange="actualizarFormularioUsuarioSucursal()"> Crear usuario encargado (rol LOCAL)</label>
+            </div>
+            <div class="form-grid" id="datosUsuarioSucursal">
+                <div class="campo-mini"><label for="sucursalUsuario">Usuario *</label><input type="text" name="usuario" id="sucursalUsuario"></div>
+                <div class="campo-mini"><label for="sucursalNombreEncargado">Nombre completo *</label><input type="text" name="nombre_enc" id="sucursalNombreEncargado"></div>
+                <div class="campo-mini full">
+                    <label for="sucursalPassword" id="sucursalPasswordLabel">Contraseña provisoria *</label>
+                    <div class="campo-password-controles">
+                        <input type="password" name="password" id="sucursalPassword" autocomplete="new-password">
+                        <button type="button" class="btn-mini gris" id="sucursalTogglePassword" aria-label="Mostrar contraseña" aria-pressed="false" onclick="alternarVisibilidadContrasenaSucursal()">Mostrar</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-botones">
+                <button type="button" class="btn-secundario" onclick="document.getElementById('modalEditarSucursal').hidden=true">Cancelar</button>
+                <button class="btn-primario">Guardar cambios</button>
             </div>
         </form>
     </div>

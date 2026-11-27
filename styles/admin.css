@@ -36,6 +36,9 @@ main{padding:1.5rem;flex:1}
 .filtros{display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:1rem;align-items:end}
 .campo-mini label{display:block;font-size:.78rem;font-weight:600;color:var(--naranja-profundo);margin-bottom:.3rem}
 .campo-mini select,.campo-mini input,.campo-mini textarea{width:100%;padding:.6rem .7rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.9rem;background:#fff;font-family:inherit}
+.campo-password-controles{display:flex;align-items:center;gap:.45rem}
+.campo-password-controles input{flex:1;min-width:0}
+.campo-password-controles button{white-space:nowrap}
 .tabla{width:100%;border-collapse:collapse;font-size:.87rem;margin-top:.5rem;min-width:880px}
 .tabla th{text-align:center;vertical-align:middle;padding:.6rem .5rem;background:var(--amarillo-suave);color:var(--naranja-profundo);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .tabla td{text-align:center;vertical-align:middle;padding:.6rem .5rem;border-bottom:1px solid var(--amarillo-suave)}

@@ -1,0 +1,268 @@
+GUIA DEL PUNTO DE VENTA OFFLINE
+Forrajeria Los Primos
+Actualizado: 26/11/2026
+
+
+1. PARA QUE SIRVE
+
+El POS (Punto de Venta) offline permite seguir registrando ventas cuando se
+corta internet. Se prepara con anticipacion desde un equipo que tenga conexion.
+Si luego se pierde la conexion, el POS guarda cada venta en ese mismo equipo
+para enviarla al sistema cuando internet vuelva.
+
+Mientras no se haya enviado y aceptado, la venta se considera PROVISIONAL. Esto
+significa que todavia no forma parte de las ventas confirmadas del sistema.
+
+El POS offline no reemplaza el funcionamiento normal del POS cuando hay
+conexion. La pantalla habitual conserva su forma de registrar ventas. La nueva
+pantalla offline es una alternativa preparada para los cortes de internet.
+
+Codigo relacionado:
+local/controlador_local.php: 138-163, 268-311
+local/pantallas/ventas.php: 13-17, 38-46
+offline/pos.html: 27-75
+
+
+2. ANTES DE NECESITARLO
+
+La preparacion se hace una vez en cada computadora o dispositivo que se quiera
+usar para vender sin internet:
+
+1. Pedile al responsable del sistema que deje instalada y verificada la
+   configuracion de base de datos requerida (ver "Requisitos para el
+   responsable" al final).
+2. Con internet, inicia sesion en el sistema con tu usuario de sucursal (LOCAL).
+3. Abri la pantalla Ventas y verifica que la caja este abierta. Sin una caja
+   abierta no se pueden preparar nuevas ventas offline.
+4. Pulsa "Preparar / abrir POS offline". Se abrira la pantalla especial y el
+   navegador guardara los datos necesarios para ese equipo.
+5. Espera a que aparezcan el nombre de la sucursal, el usuario y los productos.
+   Si no aparecen, no cierres la preparacion: revisa la conexion e intentalo de
+   nuevo antes de desconectarte.
+
+En una instalacion publicada, el sitio debe funcionar con HTTPS para que el
+navegador permita preparar y abrir la pantalla offline.
+
+Codigo relacionado:
+local/pantallas/ventas.php: 10-17
+local/controlador_local.php: 138-163
+offline/acciones/pos-data.php: 12-48
+offline/js/pos-cache.js: 7-30, 72-93
+offline/js/pos-app.js: 417-438
+offline/README.md: 7-10
+
+
+3. COMO REGISTRAR UNA VENTA SIN INTERNET
+
+1. Abri el POS offline que preparaste antes del corte.
+2. Busca el producto por nombre o codigo y agregalo a la venta.
+3. Revisa las cantidades y el total.
+4. Selecciona uno o mas medios de pago y completa los importes.
+5. Pulsa "Registrar venta provisional".
+6. Confirma que la venta aparezca en "Ventas pendientes y revision".
+
+La pantalla usa la ultima informacion guardada en el equipo: productos,
+precios, stock, medios de pago, sucursal y caja. Por eso es importante preparar
+el equipo con datos actuales y una caja abierta.
+
+El POS descuenta de la disponibilidad local las cantidades de otras ventas que
+aun esperan sincronizacion. Esto ayuda a no vender dos veces el mismo stock
+desde ese equipo. No obstante, otro equipo puede haber vendido el mismo
+producto mientras este estaba desconectado; por eso el sistema vuelve a
+comprobar el stock cuando recibe la venta.
+
+Codigo relacionado:
+offline/pos.html: 39-71
+offline/js/pos-app.js: 50-110, 174-260, 372-415
+offline/js/offline-manager.js: 132-180
+
+
+4. QUE SIGNIFICAN LOS ESTADOS
+
+PENDIENTE
+La venta esta guardada en este equipo y espera conectarse con el sistema. Aun
+no es una venta confirmada en la base principal.
+
+SINCRONIZADA
+El servidor recibio la venta, comprobo que se pueda registrar y confirmo el
+resultado. La pantalla guarda el numero de venta devuelto por el sistema.
+
+REQUIERE REVISION
+El servidor encontro una diferencia que impide confirmar la venta. Algunos
+ejemplos son: la caja original se cerro, otro equipo consumio el stock o cambio
+el precio. La venta y su detalle siguen guardados en el equipo para que no se
+pierdan.
+
+Codigo relacionado:
+offline/js/pos-app.js: 313-370
+offline/js/offline-manager.js: 183-267
+offline/acciones/sync-sales.php: 145-237
+
+
+5. CUANDO VUELVE INTERNET
+
+Al recuperar la conexion, el POS intenta enviar las ventas pendientes. Tambien
+se puede abrir nuevamente el POS offline y pulsar "Sincronizar ventas".
+Dependiendo del navegador, el envio puede realizarse en segundo plano. Si el
+navegador no ofrece esa funcion, hay que mantener el POS abierto o volver a
+abrirlo cuando haya conexion.
+
+El servidor revisa cada venta con la informacion vigente. Si la acepta, queda
+registrada y marcada como sincronizada. Si detecta una diferencia, la conserva
+para revision y muestra el motivo.
+
+Una venta pendiente o que requiere revision no debe borrarse del equipo. Si la
+sesion expiro, inicia sesion nuevamente con internet y vuelve a intentar.
+
+Codigo relacionado:
+offline/js/pos-app.js: 417-464
+offline/js/offline-manager.js: 183-267, 284-297
+offline/sync-service.js: 52-54, 165-202
+offline/acciones/sync-sales.php: 118-160, 239-279
+offline/README.md: 44-46
+
+
+6. SI UNA VENTA REQUIERE REVISION
+
+1. Lee el mensaje que aparece debajo de la venta.
+2. Comprueba en el sistema la caja, el precio y el stock actuales.
+3. Si corresponde, pulsa "Reintentar sincronizacion". El sistema hara las
+   comprobaciones otra vez.
+4. Si el problema sigue, no elimines la venta. Solicita ayuda al responsable
+   para revisar como conciliarla.
+
+Reintentar NO cambia el precio, la cantidad, la sucursal ni la caja original.
+La pantalla actual no permite editar la venta ni trasladarla a otra caja.
+Reintentar solo vuelve a presentarla al servidor para que se validen las mismas
+condiciones.
+
+Codigo relacionado:
+offline/js/pos-app.js: 337-367
+offline/js/offline-manager.js: 242-267
+offline/acciones/sync-sales.php: 145-160, 182-220
+
+
+7. DIFERENCIA ENTRE LAS DOS PANTALLAS DE VENTA
+
+POS habitual: es el que se usa todos los dias. Cuando el navegador tiene
+conexion, conserva el registro normal de ventas. Si la pantalla sigue abierta
+y el navegador detecta que se perdio internet, puede guardar la venta como
+provisional. Para trabajar durante un corte, lo mas seguro es haber preparado y
+abierto antes el POS offline.
+
+POS offline: es la pantalla especial para trabajar con la copia guardada en el
+equipo. Sus ventas se guardan primero como provisionales y esperan confirmacion
+del servidor, aunque se abra con internet.
+
+Codigo relacionado:
+local/controlador_local.php: 268-311
+local/pantallas/ventas.php: 38-46
+offline/pos.html: 11-24, 27-75
+offline/js/pos-app.js: 372-415
+
+
+8. PREGUNTAS Y PROBLEMAS FRECUENTES
+
+No aparecen productos o datos de sucursal
+Conectate, inicia sesion y abre el POS offline desde la pantalla Ventas. La
+primera preparacion requiere conexion.
+
+No permite agregar productos o confirmar
+Revisa que la copia de stock alcance, que haya una caja abierta en los datos
+guardados y que los pagos cubran el importe de la venta.
+
+La venta aparece pendiente aunque ya volvio internet
+Deja abierta la pantalla o vuelve a abrir el POS offline y pulsa "Sincronizar
+ventas". Comprueba que sigues con una sesion valida.
+
+La venta indica "Requiere revision"
+Lee el detalle del motivo. El servidor puede haber encontrado cambios de caja,
+stock, precio o medios de pago desde que se preparo el equipo. La venta no se
+borro; consulta al responsable si no se puede resolver con un reintento.
+
+Se limpiaron los datos del navegador o se cambio de computadora
+Las ventas que todavia no se sincronizaron solo estaban guardadas en el equipo
+original. No limpies los datos del navegador mientras haya ventas pendientes.
+
+Codigo relacionado:
+offline/js/pos-app.js: 261-310, 313-370, 417-464
+offline/js/offline-manager.js: 150-180, 183-267
+offline/README.md: 44-46
+
+
+9. COSAS IMPORTANTES A TENER EN CUENTA
+
+- Cada navegador/equipo mantiene su propia lista de ventas pendientes. No se
+  comparte con otros equipos mientras no haya conexion.
+- El stock y los precios que se ven sin conexion corresponden a la ultima
+  actualizacion guardada. El servidor vuelve a verificarlos antes de aceptar
+  cada venta.
+- Una venta guardada localmente no debe anunciarse como confirmada hasta que
+  figure como sincronizada.
+- No borres el almacenamiento del navegador ni cambies de perfil de usuario
+  mientras existan ventas pendientes o que requieran revision.
+- Si la conexion se recupera, conserva la sesion iniciada o vuelve a iniciar
+  sesion antes de sincronizar.
+
+Codigo relacionado:
+offline/js/pos-cache.js: 40-69
+offline/js/offline-manager.js: 150-180, 183-267
+offline/acciones/sync-sales.php: 145-237
+
+
+10. REQUISITOS PARA EL RESPONSABLE DEL SISTEMA
+
+Esta parte es para quien administra la instalacion; no es una tarea que deba
+hacer el personal de caja.
+
+Antes de habilitar ventas offline en una base de datos:
+
+1. Ejecutar y verificar MIGRACION_3FN.sql segun el procedimiento del proyecto.
+2. Ejecutar una vez offline/schema.sql en la base configurada para la
+   aplicacion.
+3. Comprobar que existan sync_log y los tres triggers de movimientos de stock.
+4. Probar una venta sincronizada y una venta con conflicto en un ambiente de
+   desarrollo antes de habilitar el uso operativo.
+
+El sistema no crea estas tablas automaticamente. Si falta la configuracion, la
+venta puede quedar guardada en el navegador, pero el servidor no podra
+sincronizarla. En la base local revisada durante la implementacion faltaba
+sync_log; por eso aun queda pendiente ejecutar la prueba real de sincronizacion
+autenticada.
+
+Referencias:
+offline/schema.sql: 1-40
+MIGRACION_3FN.sql: 223-270
+offline/acciones/sync-sales.php: 64-79
+offline/README.md: 7-12
+
+
+11. REFERENCIAS DEL CODIGO PARA SOPORTE
+
+Preparacion e integracion en el POS:
+- local/pantallas/ventas.php: 3-17, 38-46
+- local/controlador_local.php: 138-163, 268-311
+- offline/js/pos-cache.js: 7-30, 40-102
+
+Pantalla y guardado de ventas offline:
+- offline/pos.html: 11-75
+- offline/js/pos-app.js: 1-110, 174-260, 280-471
+- offline/js/offline-manager.js: 7-48, 132-180, 183-267
+
+Lectura de datos, sincronizacion y panel:
+- offline/acciones/pos-data.php: 10-50
+- offline/acciones/sync-sales.php: 27-79, 118-160, 182-279
+- offline/sync-service.js: 1-54, 56-202
+- offline/controlador_offline.php: 1-25
+- offline/pantallas/dashboard.php: 1-64
+- offline/js/queue-ui.js: 78-103
+
+Instalacion y aspecto:
+- offline/schema.sql: 1-40
+- MIGRACION_3FN.sql: 223-270
+- offline/README.md: 7-16, 42-54
+- styles/local.css: 60-62
+- styles/offline.css: 82-128
+
+Diagrama editable del flujo:
+diagrama modulo Offline.drawio

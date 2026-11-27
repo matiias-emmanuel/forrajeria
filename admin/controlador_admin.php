@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'guardar_forma_pago' => 'pagos.php',
         'toggle_forma_pago' => 'pagos.php',
         'nueva_sucursal' => 'sucursales.php',
+        'guardar_sucursal' => 'sucursales.php',
         'toggle_sucursal' => 'sucursales.php',
         'solicitar_traslado' => 'panel.php',
     ];
@@ -133,6 +134,83 @@ function abrirProducto(p) {
     document.getElementById('prodVenta').value = esEdicion ? p.precio_venta : '';
     document.getElementById('prodMin').value = esEdicion ? p.stock_minimo : 5;
     document.getElementById('modalProducto').hidden = false;
+}
+function abrirSucursal(s) {
+    document.getElementById('sucursalId').value = s.id_sucursal;
+    document.getElementById('sucursalNombre').value = s.nombre;
+    document.getElementById('sucursalDireccion').value = s.direccion || '';
+    document.getElementById('sucursalTelefono').value = s.telefono || '';
+    document.getElementById('sucursalPassword').value = '';
+    establecerContrasenaSucursalVisible(false);
+
+    var usuarios = s.usuarios || [];
+    var selector = document.getElementById('selectorUsuarioSucursal');
+    selector.replaceChildren();
+    usuarios.forEach(function (usuario) {
+        var opcion = document.createElement('option');
+        opcion.value = usuario.id_usuario;
+        opcion.textContent = usuario.usuario + ' — ' + usuario.nombre_completo;
+        opcion.dataset.usuario = usuario.usuario;
+        opcion.dataset.nombre = usuario.nombre_completo;
+        selector.appendChild(opcion);
+    });
+
+    var hayUsuarios = usuarios.length > 0;
+    document.getElementById('sucursalUsuarioId').value = hayUsuarios ? usuarios[0].id_usuario : '';
+    document.getElementById('selectorUsuarioSucursalBloque').hidden = usuarios.length < 2;
+    document.getElementById('crearUsuarioSucursalBloque').hidden = hayUsuarios;
+    document.getElementById('chkCrearUsuarioSucursal').checked = !hayUsuarios;
+    if (hayUsuarios) seleccionarUsuarioSucursal();
+    else {
+        document.getElementById('sucursalUsuario').value = '';
+        document.getElementById('sucursalNombreEncargado').value = '';
+    }
+    actualizarFormularioUsuarioSucursal();
+    document.getElementById('modalEditarSucursal').hidden = false;
+}
+function seleccionarUsuarioSucursal() {
+    var selector = document.getElementById('selectorUsuarioSucursal');
+    var opcion = selector.options[selector.selectedIndex];
+    document.getElementById('sucursalUsuarioId').value = opcion ? opcion.value : '';
+    document.getElementById('sucursalUsuario').value = opcion ? opcion.dataset.usuario : '';
+    document.getElementById('sucursalNombreEncargado').value = opcion ? opcion.dataset.nombre : '';
+    document.getElementById('sucursalPassword').value = '';
+    establecerContrasenaSucursalVisible(false);
+    actualizarFormularioUsuarioSucursal();
+}
+function alternarVisibilidadContrasenaSucursal() {
+    var password = document.getElementById('sucursalPassword');
+    establecerContrasenaSucursalVisible(password.type === 'password');
+}
+function establecerContrasenaSucursalVisible(visible) {
+    var password = document.getElementById('sucursalPassword');
+    var boton = document.getElementById('sucursalTogglePassword');
+    password.type = visible ? 'text' : 'password';
+    boton.textContent = visible ? 'Ocultar' : 'Mostrar';
+    boton.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    boton.setAttribute('aria-pressed', visible ? 'true' : 'false');
+}
+function actualizarFormularioUsuarioSucursal() {
+    var usuarioId = document.getElementById('sucursalUsuarioId').value;
+    var crearUsuario = document.getElementById('chkCrearUsuarioSucursal').checked;
+    var habilitado = usuarioId !== '' || crearUsuario;
+    var esNuevo = usuarioId === '';
+    var bloque = document.getElementById('datosUsuarioSucursal');
+    var nombreUsuario = document.getElementById('sucursalUsuario');
+    var nombreCompleto = document.getElementById('sucursalNombreEncargado');
+    var password = document.getElementById('sucursalPassword');
+
+    bloque.hidden = !habilitado;
+    nombreUsuario.disabled = !habilitado;
+    nombreCompleto.disabled = !habilitado;
+    password.disabled = !habilitado;
+    nombreUsuario.required = habilitado;
+    nombreCompleto.required = habilitado;
+    password.required = habilitado && esNuevo;
+    document.getElementById('sucursalPasswordLabel').textContent = esNuevo
+        ? 'Contraseña provisoria *'
+        : 'Nueva contraseña (opcional)';
+    password.placeholder = esNuevo ? '' : 'Dejar en blanco para conservar la actual';
 }
 var chkUsuario = document.getElementById('chkUsuario');
 if (chkUsuario) {
