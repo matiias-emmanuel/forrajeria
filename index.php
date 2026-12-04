@@ -1,25 +1,16 @@
 <?php
-/* ============================================================
-   FORRAJERÍA LOS PRIMOS — Pantalla de Inicio de Sesión (HU1 / RF03)
-   Archivo único: PHP + HTML + CSS + JS
-   BD: forrajeria_db — script "Forrajería V1.sql"
-   ============================================================ */
-
 require_once __DIR__ . '/config/database.php';
 /* SETUP de un solo uso: ponelo en true, abrí la página UNA vez
    (genera los hashes bcrypt reales de admin123/local123 y corrige
    el typo 'local_ sur' del script V1), y volvelo a poner en false. */
 const SETUP_HASHES = false;
 
-/* RF03: sesión abierta durante el horario comercial (12 hs) */
 session_set_cookie_params(['lifetime' => 43200, 'httponly' => true, 'samesite' => 'Lax']);
 ini_set('session.gc_maxlifetime', '43200');
 session_start();
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 
-/* ---------------- CONEXIÓN ---------------- */
 $conn = db_connect();
-/* ---------------- SETUP de un solo uso ---------------- */
 if (SETUP_HASHES) {
     $conn->query("UPDATE usuarios SET usuario = 'local_sur' WHERE usuario = 'local_ sur'");
     // CAMBIO: credenciales y tabla de roles coinciden con el esquema normalizado.
@@ -38,7 +29,6 @@ if (SETUP_HASHES) {
     die('✅ Hashes generados y usuario local_sur corregido. Poné SETUP_HASHES en false y recargá.');
 }
 
-/* ---------------- LOGOUT ---------------- */
 if (isset($_GET['logout'])) {
     session_unset();
     session_destroy();
@@ -48,7 +38,6 @@ if (isset($_GET['logout'])) {
 
 $error = '';
 
-/* ---------------- LOGIN (HU1 / RF03) ---------------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
         $error = 'Sesión expirada. Volvé a intentar.';
@@ -78,11 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['id_sucursal'] = $u['id_sucursal'] !== null ? (int)$u['id_sucursal'] : null;
             $_SESSION['sucursal']    = $u['sucursal'];
 
-            /* HU1: redirección por rol */
             header('Location: ' . (strtoupper($u['rol']) === 'ADMIN' ? 'admin/controlador_admin.php' : 'local/controlador_local.php'));
             exit;
         }
-        $error = 'Usuario o contraseña incorrectos';  // mensaje exacto HU1
+        $error = 'Usuario o contraseña incorrectos';
     }
 }
 $conn->close();
@@ -105,17 +93,13 @@ $conn->close();
 
 <main class="contenedor-login">
     <section class="tarjeta-login">
-        <!-- Apartado para el ícono de Enercop: guardar logo en img/enercop.png y descomentar -->
-        <div class="logo-enercop" title="logo-Enercop">
+        <div class="logo-enercop">
             <img src="img/enercop.jpeg" alt="enercop">
-            <!-- <span class="logo-placeholder">⚡</span> -->
         </div>
         <p class="marca-enercop">Enercop</p>
         <h1>Forrajería los Primos</h1>
-        <p class="subtitulo">Sistema de Gestión de Ventas y Stock</p>
 
         <?php if (isset($_SESSION['rol'])): ?>
-            <!-- ===== Sesión iniciada (persistencia RF03) ===== -->
             <div class="sesion-caja">
                 <p class="sesion-hola">Hola, <?= htmlspecialchars($_SESSION['nombre'], ENT_QUOTES); ?> 👋</p>
                 <p>
@@ -125,14 +109,10 @@ $conn->close();
                             : '🏪 ' . htmlspecialchars($_SESSION['sucursal'] ?? 'Local', ENT_QUOTES); ?>
                     </span>
                 </p>
-                <p class="sesion-nota">Sesión activa (RF03). Cuando existan los dashboards en PHP,
-                   el sistema redirige automático a
-                   <?= $_SESSION['rol'] === 'ADMIN' ? 'Panel de Control' : 'Punto de Venta'; ?>.</p>
             </div>
             <a class="btn-ingresar" href="index.php?logout=1">Cerrar sesión</a>
 
         <?php else: ?>
-            <!-- ===== Formulario de acceso (RF03 / HU1) ===== -->
             <form class="formulario-login" method="POST" action="index.php" id="formLogin">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf'], ENT_QUOTES); ?>">
 
@@ -153,7 +133,7 @@ $conn->close();
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Zm9.5 3.2A3.2 3.2 0 1 0 12 8.8a3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
                     </div>
-                    <small class="caps-warn" id="capsWarn" hidden>⚠ Bloq Mayús activado</small>
+        
                 </div>
 
                 <?php if ($error !== ''): ?>
@@ -161,12 +141,11 @@ $conn->close();
                 <?php endif; ?>
 
                 <button type="submit" class="btn-ingresar">Ingresar al sistema</button>
-                <p class="hint-cred">Prueba: admin / admin123 · local_centro / local123</p><!-- quitar en producción -->
             </form>
         <?php endif; ?>
 
         <footer class="pie-tarjeta">
-            <p>© 2026 Forrajería los Primos — Desarrollo: <strong>Enercop</strong></p>
+            <p>© 2026 Forrajería <strong>Los Primos</strong> </p>
         </footer>
     </section>
 </main>

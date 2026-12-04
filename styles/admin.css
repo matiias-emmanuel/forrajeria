@@ -22,7 +22,6 @@ nav{display:flex;flex-direction:column;gap:.4rem;flex:1}
 .topbar{background:#fff;padding:.9rem 1.5rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.06);position:sticky;top:0;z-index:5}
 .topbar h2{font-size:1.15rem;color:var(--naranja-profundo)}
 .topbar-derecha{display:flex;align-items:center;gap:.8rem}
-.fecha-hoy{color:var(--texto-suave);font-size:.85rem}
 .badge-caja{padding:.35rem .8rem;border-radius:999px;font-size:.78rem;font-weight:700}
 .badge-abierta{background:var(--verde-suave);color:var(--verde);border:1px solid var(--verde)}
 .badge-cerrada{background:#FEF2F2;color:var(--error);border:1px solid var(--error)}
@@ -33,6 +32,13 @@ main{padding:1.5rem;flex:1}
 .titulo-bloque{color:var(--naranja-profundo);margin:1.2rem 0 .6rem}
 .toolbar{display:flex;justify-content:space-between;gap:.8rem;margin-bottom:1rem;flex-wrap:wrap;align-items:center}
 .toolbar input[type="search"]{flex:1;min-width:220px;padding:.7rem 1rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.95rem}
+.toolbar-productos{justify-content:flex-start;align-items:flex-end}
+.busqueda-productos{display:flex;align-items:flex-end;gap:.6rem;flex:0 1 620px;min-width:300px}
+.toolbar .campo-busqueda-productos{flex:1;min-width:0}
+.campo-busqueda-productos label{display:block;font-size:.78rem;font-weight:600;color:var(--naranja-profundo);margin-bottom:.3rem}
+.toolbar .campo-busqueda-productos input[type="search"]{width:100%;min-width:0;flex:none;height:3.4rem;box-sizing:border-box}
+.busqueda-productos>.btn-mini{height:3.4rem;box-sizing:border-box}
+.toolbar-productos>.btn-primario{margin-left:auto}
 .filtros{display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:1rem;align-items:end}
 .campo-mini label{display:block;font-size:.78rem;font-weight:600;color:var(--naranja-profundo);margin-bottom:.3rem}
 .campo-mini select,.campo-mini input,.campo-mini textarea{width:100%;padding:.6rem .7rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.9rem;background:#fff;font-family:inherit}
@@ -41,6 +47,10 @@ main{padding:1.5rem;flex:1}
 .campo-password-controles button{white-space:nowrap}
 .tabla{width:100%;border-collapse:collapse;font-size:.87rem;margin-top:.5rem;min-width:880px}
 .tabla th{text-align:center;vertical-align:middle;padding:.6rem .5rem;background:var(--amarillo-suave);color:var(--naranja-profundo);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+.tabla th .tabla-ordenar{display:inline-flex;align-items:center;gap:.3rem;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.tabla th .tabla-ordenar:hover{text-decoration:underline}
+.tabla th .tabla-ordenar:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
+.tabla th .tabla-ordenar-indicador{min-width:1em}
 .tabla td{text-align:center;vertical-align:middle;padding:.6rem .5rem;border-bottom:1px solid var(--amarillo-suave)}
 .tabla td.num{text-align:center}
 .tabla .bajo{color:var(--error);font-weight:700}

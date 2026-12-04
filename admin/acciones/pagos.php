@@ -1,10 +1,27 @@
 <?php
-if ($acc === 'nueva_forma_pago') {
-    $nombre = trim($_POST['nombre']);
-    if ($nombre === '') ir('pagos', 'Ingresá un nombre para la forma de pago.', true);
+function esNombreFormaPagoValido(string $nombre): bool
+{
+    return preg_match('/\A[\p{L}\p{M}\p{N}\p{Zs}]{1,50}\z/u', $nombre) === 1;
+}
 
-    $recargoEntrada = $_POST['recargo'] ?? '0';
-    $descuentoEntrada = $_POST['descuento'] ?? '0';
+if ($acc === 'nueva_forma_pago') {
+    $nombreEntrada = $_POST['nombre'] ?? '';
+    if (!is_string($nombreEntrada)) {
+        ir('pagos', 'Ingresá un nombre válido para la forma de pago.', true);
+    }
+    $nombre = trim($nombreEntrada);
+    if (!esNombreFormaPagoValido($nombre)) {
+        ir('pagos', 'El nombre solo puede contener letras, números y espacios.', true);
+    }
+    if (run($conn, 'SELECT id_forma_pago FROM formas_pago
+        WHERE LOWER(TRIM(nombre))=LOWER(?) LIMIT 1', 's', [$nombre])->fetch_assoc()) {
+        ir('pagos', 'Ya existe una forma de pago con ese nombre.', true);
+    }
+
+    $recargoEntrada = $_POST['recargo'] ?? '';
+    $descuentoEntrada = $_POST['descuento'] ?? '';
+    if ($recargoEntrada === '') $recargoEntrada = '0';
+    if ($descuentoEntrada === '') $descuentoEntrada = '0';
     if (!is_numeric($recargoEntrada) || !is_numeric($descuentoEntrada)) {
         ir('pagos', 'Ingresá porcentajes válidos.', true);
     }
@@ -24,16 +41,31 @@ if ($acc === 'nueva_forma_pago') {
 
 if ($acc === 'guardar_forma_pago') {
     $id = (int)($_POST['id'] ?? 0);
-    $nombre = trim($_POST['nombre'] ?? '');
-    if ($id <= 0 || $nombre === '' || strlen($nombre) > 50) {
+    $nombreEntrada = $_POST['nombre'] ?? '';
+    if (!is_string($nombreEntrada)) {
         ir('pagos', 'Ingresá un nombre válido para la forma de pago.', true);
     }
-    if (run($conn, 'SELECT id_forma_pago FROM formas_pago WHERE nombre=? AND id_forma_pago<>?', 'si', [$nombre, $id])->fetch_assoc()) {
+    $nombre = trim($nombreEntrada);
+    if ($id <= 0) {
+        ir('pagos', 'Ingresá un nombre válido para la forma de pago.', true);
+    }
+    $formaActual = run($conn, 'SELECT nombre FROM formas_pago WHERE id_forma_pago=?', 'i', [$id])->fetch_assoc();
+    if (!$formaActual) {
+        ir('pagos', 'La forma de pago indicada no existe.', true);
+    }
+    $nombreSinCambios = trim($formaActual['nombre']) === $nombre;
+    if (!$nombreSinCambios && !esNombreFormaPagoValido($nombre)) {
+        ir('pagos', 'El nombre solo puede contener letras, números y espacios.', true);
+    }
+    if (run($conn, 'SELECT id_forma_pago FROM formas_pago
+        WHERE LOWER(TRIM(nombre))=LOWER(?) AND id_forma_pago<>? LIMIT 1', 'si', [$nombre, $id])->fetch_assoc()) {
         ir('pagos', 'Ya existe otra forma de pago con ese nombre.', true);
     }
 
-    $recargoEntrada = $_POST['recargo'] ?? '0';
-    $descuentoEntrada = $_POST['descuento'] ?? '0';
+    $recargoEntrada = $_POST['recargo'] ?? '';
+    $descuentoEntrada = $_POST['descuento'] ?? '';
+    if ($recargoEntrada === '') $recargoEntrada = '0';
+    if ($descuentoEntrada === '') $descuentoEntrada = '0';
     if (!is_numeric($recargoEntrada) || !is_numeric($descuentoEntrada)) {
         ir('pagos', 'Ingresá porcentajes válidos.', true);
     }

@@ -36,7 +36,7 @@ if ($acc === 'cerrar_caja') {
         if ($exception instanceof mysqli_sql_exception) ir('cierre', 'Error al cerrar la caja.', true);
         throw $exception;
     }
-    ir('cierre', 'Caja cerrada correctamente (HU3).');
+    ir('cierre', 'Caja cerrada correctamente.');
 }
 
 if ($acc === 'abrir_caja') {

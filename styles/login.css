@@ -31,10 +31,8 @@ body {
     display: flex; align-items: center; justify-content: center;
 }
 .logo-enercop img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
-.logo-placeholder { font-size: 2.6rem; }
 .marca-enercop { font-size: .72rem; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; color: var(--naranja-oscuro); margin-bottom: 1rem; }
 h1 { font-size: 1.9rem; color: var(--naranja-profundo); line-height: 1.2; }
-.subtitulo { margin-top: .35rem; font-size: .9rem; color: var(--texto-suave); }
 .formulario-login { margin-top: 1.75rem; text-align: left; }
 .campo { margin-bottom: 1.1rem; }
 .campo label { display: block; font-weight: 600; font-size: .85rem; margin-bottom: .35rem; color: var(--naranja-profundo); }
@@ -61,15 +59,11 @@ h1 { font-size: 1.9rem; color: var(--naranja-profundo); line-height: 1.2; }
     background: #FEF2F2; border: 1px solid var(--error); color: var(--error); border-radius: 10px;
     padding: .65rem .9rem; font-size: .85rem; margin-bottom: 1rem;
 }
-.hint-cred { margin-top: .8rem; font-size: .72rem; color: var(--texto-suave); text-align: center; }
 .sesion-caja { margin: 1.4rem 0; padding: 1rem; border-radius: 14px; background: var(--amarillo-suave); border: 1px dashed var(--naranja); }
 .sesion-hola { font-weight: 700; color: var(--naranja-profundo); margin-bottom: .5rem; }
-.sesion-nota { font-size: .78rem; color: var(--texto-suave); margin-top: .6rem; }
 .badge-rol { padding: .35rem .8rem; border-radius: 999px; font-size: .8rem; font-weight: 700; }
 .badge-rol.es-admin { background: var(--verde-suave); color: var(--verde); border: 1px solid var(--verde); }
 .badge-rol.es-local { background: #FFF7ED; color: var(--naranja-oscuro); border: 1px solid var(--naranja); }
 .pie-tarjeta { margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--amarillo-suave); font-size: .78rem; color: var(--texto-suave); }
 .pie-tarjeta strong { color: var(--naranja-oscuro); }
-table th, table td { text-align: center; vertical-align: middle; }
-table td.num { text-align: center; }
 @media (max-width: 480px) { .tarjeta-login { padding: 2rem 1.4rem 1.5rem; } h1 { font-size: 1.55rem; } .huella-2 { font-size: 8rem; } }

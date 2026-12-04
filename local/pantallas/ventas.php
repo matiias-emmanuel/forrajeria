@@ -8,16 +8,19 @@ $productos = run($conn, 'SELECT p.id_producto, p.codigo_barra AS codigo, p.nombr
 $formas = run($conn, 'SELECT id_forma_pago, nombre, comision_añadida, descuento FROM formas_pago WHERE activa=1 ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
 ?>
 <?php if (!$cajaAbierta): ?>
-    <div class="aviso-caja-cerrada">La caja está cerrada: no es posible realizar ventas hasta abrir un nuevo turno desde "Cierre de caja" (HU3).</div>
+    <div class="aviso-caja-cerrada">La caja está cerrada: no es posible realizar ventas hasta abrir un nuevo turno desde "Cierre de caja".</div>
 <?php endif; ?>
 <div class="offline-pos-entry">
-    <a class="btn-mini" href="../offline/pos.html" target="_blank" rel="noopener">Preparar / abrir POS offline</a>
+    <a class="btn-mini" href="../offline/pos.html">Preparar / abrir POS offline</a>
     <span>Usá este dispositivo para guardar ventas provisionales si se corta la conexión.</span>
     <p id="offlinePosStatus" hidden role="status"></p>
 </div>
 <div class="pos-grid">
     <div class="panel">
-        <div class="buscador"><input type="search" id="buscador" placeholder="Buscar producto por nombre o código... (HU2)"></div>
+        <div class="buscador">
+            <label for="buscador">Buscar producto por nombre o código</label>
+            <input type="search" id="buscador" placeholder="Escribí para buscar...">
+        </div>
         <div class="productos-grid" id="productosGrid"></div>
     </div>
     <div class="panel carrito">

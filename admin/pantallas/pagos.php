@@ -1,20 +1,22 @@
 <?php
 $formas = run($conn, 'SELECT * FROM formas_pago ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
+$formasParaValidar = array_map(function ($forma) {
+    return ['id' => (int)$forma['id_forma_pago'], 'nombre' => $forma['nombre']];
+}, $formas);
 ?>
 <div class="panel">
-    <p class="nota">Los % se aplican a la porción de la venta pagada con cada medio (regla de prorrateo)
-       y rigen al instante en el POS de los 3 locales. Solo el Admin los modifica (RF04).</p>
-    <form method="POST" class="toolbar toolbar-fin">
+
+    <form method="POST" class="toolbar toolbar-fin" onsubmit="return validarNuevaFormaPago(this)">
         <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
         <input type="hidden" name="accion" value="nueva_forma_pago">
         <div class="campo-pago-form-field campo-pago-form-nombre"><label for="nuevaFormaPago">Nueva forma de pago</label>
-            <input type="text" class="campo-pago-nombre" id="nuevaFormaPago" name="nombre" placeholder="Ej: Transferencia">
+            <input type="text" class="campo-pago-nombre" id="nuevaFormaPago" name="nombre" placeholder="Ej: Transferencia" maxlength="50" required oninput="limpiarNombreFormaPago(this)">
         </div>
         <div class="campo-pago-form-field campo-pago-form-recargo"><label for="nuevoRecargo">Recargo %</label>
-            <input type="number" class="campo-pago-porcentaje recargo" id="nuevoRecargo" step="0.01" min="0" max="100" name="recargo" placeholder="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
+            <input type="number" class="campo-pago-porcentaje recargo" id="nuevoRecargo" step="0.01" min="0" max="100" name="recargo" value="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
         </div>
         <div class="campo-pago-form-field campo-pago-form-descuento"><label for="nuevoDescuento">Descuento %</label>
-            <input type="number" class="campo-pago-porcentaje descuento" id="nuevoDescuento" step="0.01" min="0" max="100" name="descuento" placeholder="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
+            <input type="number" class="campo-pago-porcentaje descuento" id="nuevoDescuento" step="0.01" min="0" max="100" name="descuento" value="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
         </div>
         <button class="btn-primario auto">Agregar forma de pago</button>
     </form>
@@ -37,12 +39,12 @@ $formas = run($conn, 'SELECT * FROM formas_pago ORDER BY id_forma_pago')->fetch_
 <div class="modal-overlay" id="modalFormaPago" hidden>
     <div class="modal">
         <h3>Editar forma de pago: <span id="fpNombre"></span></h3>
-        <form method="POST">
+        <form method="POST" onsubmit="return validarEdicionFormaPago(this)">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="guardar_forma_pago">
             <input type="hidden" name="id" id="fpId">
             <div class="form-grid">
-                <div class="campo-mini full"><label for="fpNombreInput">Nombre</label><input type="text" name="nombre" id="fpNombreInput" maxlength="50" required></div>
+                <div class="campo-mini full"><label for="fpNombreInput">Nombre</label><input type="text" name="nombre" id="fpNombreInput" maxlength="50" required oninput="limpiarNombreFormaPago(this)"></div>
                 <div class="campo-mini"><label>Recargo % (comisión añadida)</label><input type="number" step="0.01" min="0" max="100" name="recargo" id="fpRecargo" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
                 <div class="campo-mini"><label>Descuento %</label><input type="number" step="0.01" min="0" max="100" name="descuento" id="fpDescuento" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
             </div>
@@ -55,6 +57,48 @@ $formas = run($conn, 'SELECT * FROM formas_pago ORDER BY id_forma_pago')->fetch_
     </div>
 </div>
 <script>
+const formasPagoRegistradas = <?= json_encode($formasParaValidar, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+function limpiarNombreFormaPago(input) {
+    input.value = input.value.replace(/[^\p{L}\p{M}\p{N}\p{Zs}]/gu, '');
+    input.setCustomValidity('');
+}
+
+function validarNombreFormaPago(input, idActual) {
+    const nombreIngresado = input.value.trim();
+    const formaActual = formasPagoRegistradas.find(function (forma) {
+        return Number(forma.id) === idActual;
+    });
+    const nombreSinCambios = formaActual && formaActual.nombre.trim() === nombreIngresado;
+    const nombreValido = /^[\p{L}\p{M}\p{N}\p{Zs}]+$/u.test(nombreIngresado)
+        && Array.from(nombreIngresado).length <= 50;
+    const nombreNormalizado = input.value.trim().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+    const duplicado = formasPagoRegistradas.some(function (forma) {
+        const nombreExistente = forma.nombre.trim().normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+        return Number(forma.id) !== idActual && nombreExistente === nombreNormalizado;
+    });
+    input.setCustomValidity(!nombreValido && !nombreSinCambios
+        ? 'El nombre solo puede contener letras, números y espacios.'
+        : duplicado
+            ? 'Ya existe una forma de pago con ese nombre.'
+            : '');
+    if (!input.checkValidity()) {
+        input.reportValidity();
+        return false;
+    }
+    return true;
+}
+
+function validarNuevaFormaPago(form) {
+    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), 0);
+}
+
+function validarEdicionFormaPago(form) {
+    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), Number(form.querySelector('[name="id"]').value));
+}
+
 function actualizarExclusionPorcentajes(prefijo, editado = null) {
     const recargo = document.getElementById(prefijo === 'nuevo' ? 'nuevoRecargo' : 'fpRecargo');
     const descuento = document.getElementById(prefijo === 'nuevo' ? 'nuevoDescuento' : 'fpDescuento');

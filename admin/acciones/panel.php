@@ -35,7 +35,8 @@ if ($acc === 'solicitar_traslado') {
         }
 
         $pendiente = run($conn, 'SELECT id_solicitud FROM solicitudes_traslado
-            WHERE id_producto=? AND id_sucursal_origen=? AND id_sucursal_destino=? AND id_traslado IS NULL
+            WHERE id_producto=? AND id_sucursal_origen=? AND id_sucursal_destino=?
+                AND id_traslado IS NULL AND fecha_atencion IS NULL
             LIMIT 1 FOR UPDATE', 'iii', [$productoId, $sucursalOrigenId, $sucursalDestinoId])->fetch_assoc();
         if ($pendiente) {
             throw new RuntimeException('Ya existe una solicitud pendiente para ese producto y sucursales.');

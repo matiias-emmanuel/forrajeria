@@ -27,7 +27,6 @@ nav{display:flex;flex-direction:column;gap:.4rem;flex:1}
 .topbar{background:#fff;padding:.9rem 1.5rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.06);position:sticky;top:0;z-index:5}
 .topbar h2{font-size:1.15rem;color:var(--naranja-profundo)}
 .topbar-derecha{display:flex;align-items:center;gap:.8rem}
-.fecha-hoy{color:var(--texto-suave);font-size:.85rem}
 .badge-caja{padding:.35rem .8rem;border-radius:999px;font-size:.78rem;font-weight:700}
 .badge-abierta{background:var(--verde-suave);color:var(--verde);border:1px solid var(--verde)}
 .badge-cerrada{background:#FEF2F2;color:var(--error);border:1px solid var(--error)}
@@ -40,8 +39,14 @@ main{padding:1.5rem;flex:1}
 .solicitud-traslado strong{color:var(--naranja-profundo)}
 .solicitud-traslado p{margin:.35rem 0;font-weight:700}
 .solicitud-traslado small{color:var(--texto-suave)}
+.solicitud-traslado .acciones-solicitud{display:flex;align-items:center;gap:.5rem;flex-shrink:0}
+.solicitud-traslado .btn-rechazar{background:#FEF2F2;color:var(--error);border:1px solid #FECACA}
 .tabla{width:100%;border-collapse:collapse;font-size:.87rem;margin-top:.5rem;min-width:700px}
 .tabla th{text-align:center;vertical-align:middle;padding:.6rem .5rem;background:var(--amarillo-suave);color:var(--naranja-profundo);font-size:.75rem;text-transform:uppercase}
+.tabla th .tabla-ordenar{display:inline-flex;align-items:center;gap:.3rem;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-transform:inherit;cursor:pointer}
+.tabla th .tabla-ordenar:hover{text-decoration:underline}
+.tabla th .tabla-ordenar:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
+.tabla th .tabla-ordenar-indicador{min-width:1em}
 .tabla td{text-align:center;vertical-align:middle;padding:.6rem .5rem;border-bottom:1px solid var(--amarillo-suave)}
 .tabla .num{text-align:center}
 .btn-primario{padding:.85rem;border:none;border-radius:12px;background:linear-gradient(135deg,var(--naranja),var(--naranja-oscuro));color:#fff;font-size:1rem;font-weight:700;cursor:pointer}
@@ -61,6 +66,7 @@ main{padding:1.5rem;flex:1}
 .offline-pos-entry .btn-mini{text-decoration:none}
 .offline-pos-entry p{flex-basis:100%;margin:0;color:var(--error)}
 .buscador input{width:100%;padding:.72rem 1rem;border:2px solid var(--amarillo-borde);border-radius:10px;font-size:.95rem;margin-bottom:1rem}
+.buscador label{display:block;font-size:.78rem;font-weight:600;color:var(--naranja-profundo);margin-bottom:.3rem}
 .productos-grid{display:grid;grid-template-columns:1fr;gap:0;height:auto;overflow:visible}
 .producto-card{border:0;border-bottom:1px solid rgba(154,52,18,.35);border-radius:10px;padding:.4rem .7rem;background:var(--naranja);color:#ffff;cursor:pointer;transition:filter .15s}
 .producto-card:nth-child(even){background:var(--amarillo-suave);color:var(--texto)}

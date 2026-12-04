@@ -35,7 +35,7 @@ $histCierres = run($conn, "SELECT c.id_cierre, c.fecha_inicio, c.fecha_fin, c.mo
 ?>
 <?php if ($cajaAbierta): ?>
     <div class="panel">
-        <h3>Cierre de caja — Totales del turno (HU3 / RF01)</h3>
+        <h3>Cierre de caja — Totales del turno</h3>
         <p class="nota">Totales calculados sobre <?= (int)$totC['n']; ?> venta(s). El efectivo esperado incluye el monto inicial más las ventas en efectivo; no es ingreso por ventas.</p>
         <div class="cierre-grid">
             <div class="tarjeta-total"><p class="etiqueta">Monto inicial</p><p class="monto"><?= fmon($cajaAbierta['monto_inicial']); ?></p></div>
@@ -59,7 +59,7 @@ $histCierres = run($conn, "SELECT c.id_cierre, c.fecha_inicio, c.fecha_fin, c.mo
     </div>
 <?php else: ?>
     <div class="panel">
-        <div class="aviso-caja-cerrada">Caja cerrada. Para volver a vender, abrí un nuevo turno (HU3).</div>
+        <div class="aviso-caja-cerrada">Caja cerrada. Para volver a vender, abrí un nuevo turno.</div>
         <h3>Apertura de nuevo turno de caja</h3>
         <form method="POST" class="form-traslado form-apertura">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">

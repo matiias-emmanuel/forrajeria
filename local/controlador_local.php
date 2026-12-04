@@ -4,10 +4,6 @@ ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
 error_reporting(E_ALL);
 
-/* ============================================================
-   FORRAJERÍA LOS PRIMOS — Dashboard Local / POS (HU1-HU2-HU3-HU5)
-    Panel organizado en local/ — BD: Forrajería V1.sql
-   ============================================================ */
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/helpers.php';
 
@@ -36,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'enviar_traslado' => 'movimientos.php',
         'recibir_traslado' => 'movimientos.php',
         'aceptar_solicitud_traslado' => 'movimientos.php',
+        'rechazar_solicitud_traslado' => 'movimientos.php',
         'cerrar_caja' => 'caja.php',
         'abrir_caja' => 'caja.php',
     ];
@@ -57,7 +54,8 @@ $maxTrasladoPendiente = (int)run($conn, "SELECT COALESCE(MAX(t.id_traslado), 0) 
     FROM traslados t JOIN estados_traslado et ON et.id_estado=t.id_estado
     WHERE t.id_sucursal_destino=? AND et.nombre='EN_TRANSITO'", 'i', [$SUC])->fetch_assoc()['ultimo'];
 $maxSolicitudPendiente = (int)run($conn, 'SELECT COALESCE(MAX(id_solicitud), 0) ultimo
-    FROM solicitudes_traslado WHERE id_sucursal_origen=? AND id_traslado IS NULL', 'i', [$SUC])->fetch_assoc()['ultimo'];
+    FROM solicitudes_traslado
+    WHERE id_sucursal_origen=? AND id_traslado IS NULL AND fecha_atencion IS NULL', 'i', [$SUC])->fetch_assoc()['ultimo'];
 if ($sec === 'movimientos') {
     $_SESSION[$claveTrasladosVistos] = max((int)($_SESSION[$claveTrasladosVistos] ?? 0), $maxTrasladoPendiente);
     $_SESSION['solicitudes_traslado_vistas_hasta_' . $SUC] = max(
@@ -123,7 +121,6 @@ $iconosNav = [
             <h2><span class="nav-icon"><?= $iconosNav[$sec] ?? $iconosNav['ventas']; ?></span> <?= $titulos[$sec] ?? ''; ?></h2>
             <div class="topbar-derecha">
                 <span class="badge-caja <?= $cajaAbierta ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= $cajaAbierta ? 'Caja abierta' : 'Caja cerrada'; ?></span>
-                <span class="fecha-hoy"><?= date('d/m/Y'); ?></span>
             </div>
         </header>
         <main>
@@ -184,7 +181,7 @@ function renderProductos(f){
     }).join('') : '<p class="carrito-vacio">Sin resultados.</p>';
 }
 function agregar(id){
-    if (!CAJA_ABIERTA) return toast('La caja está cerrada: no se puede vender (HU3).', 'error');
+    if (!CAJA_ABIERTA) return toast('La caja está cerrada: no se puede vender.', 'error');
     var p = PRODUCTOS.find(function(x){ return x.id_producto === id; });
     var it = carrito.find(function(i){ return i.id === id; });
     var act = it ? it.cant : 0;
@@ -266,9 +263,9 @@ function renderPagos(){
     $('tTotal').textContent = fmon(t.total);
 }
 function confirmar(){
-    if (!CAJA_ABIERTA) return toast('La caja está cerrada. Abrí un nuevo turno (HU3).', 'error');
+    if (!CAJA_ABIERTA) return toast('La caja está cerrada. Abrí un nuevo turno.', 'error');
     if (!carrito.length) return toast('El carrito está vacío.', 'error');
-    if (!pagos.length) return toast('Debés seleccionar al menos un medio de pago (RF01).', 'error');
+    if (!pagos.length) return toast('Debés seleccionar al menos un medio de pago.', 'error');
     var t = calc();
     if (t.rest > 0.009) return toast('Falta asignar ' + fmon(t.rest) + ' al pago.', 'error');
     if (!navigator.onLine && window.offlineSalesManager) {
@@ -335,5 +332,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 <?php endif; ?>
+<script src="../js/tabla-ordenable.js"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 $items = json_decode($_POST['items'] ?? '[]', true);
 $pagos = json_decode($_POST['pagos'] ?? '[]', true);
 if (!is_array($items) || !$items) ir('ventas', 'El carrito está vacío.', true);
-if (!is_array($pagos) || !$pagos) ir('ventas', 'Debés seleccionar al menos un medio de pago (RF01).', true);
+if (!is_array($pagos) || !$pagos) ir('ventas', 'Debés seleccionar al menos un medio de pago.', true);
 
 $cantidades = [];
 foreach ($items as $item) {
@@ -39,7 +39,7 @@ try {
     $cierre = run($conn, "SELECT c.id_cierre FROM cierre_caja c
         JOIN estados_cierre ec ON ec.id_estado=c.id_estado
         WHERE c.id_sucursal=? AND ec.nombre='ABIERTA' FOR UPDATE", 'i', [$SUC])->fetch_assoc();
-    if (!$cierre) throw new RuntimeException('La caja está cerrada. Abrí un nuevo turno para vender (HU3).');
+    if (!$cierre) throw new RuntimeException('La caja está cerrada. Abrí un nuevo turno para vender.');
     $idCierre = (int)$cierre['id_cierre'];
 
     foreach ($cantidades as $productoId => $cantidad) {
@@ -87,4 +87,4 @@ try {
     if ($exception instanceof mysqli_sql_exception) ir('ventas', 'Error al registrar la venta. Reintentá.', true);
     throw $exception;
 }
-ir('ventas', 'Venta #' . $idVenta . ' registrada por ' . fmon($total) . '. Stock actualizado por trigger (RF02).');
+ir('ventas', 'Venta #' . $idVenta . ' registrada por ' . fmon($total) . '. Stock actualizado.');

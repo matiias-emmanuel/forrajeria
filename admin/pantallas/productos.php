@@ -5,13 +5,19 @@ $like = "%$q%";
 $productos = run($conn, 'SELECT p.*, p.codigo_barra AS codigo, um.simbolo AS unidad_medida
     FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
     WHERE p.nombre LIKE ? OR p.codigo_barra LIKE ? ORDER BY p.nombre', 'ss', [$like, $like])->fetch_all(MYSQLI_ASSOC);
+$nombresProductos = run($conn, 'SELECT id_producto, nombre FROM productos')->fetch_all(MYSQLI_ASSOC);
 $unidades = run($conn, 'SELECT id_unidad, nombre, simbolo FROM unidades_medida ORDER BY nombre')->fetch_all(MYSQLI_ASSOC);
 ?>
-<form class="toolbar" method="GET" action="">
+<form class="toolbar toolbar-productos" method="GET" action="">
     <input type="hidden" name="sec" value="productos">
-    <input type="search" name="q" value="<?= h($_GET['q'] ?? ''); ?>" placeholder="Buscar por nombre o código...">
+    <div class="busqueda-productos">
+        <div class="campo-busqueda-productos">
+            <label for="buscarProductos">Buscar por nombre o código</label>
+            <input type="search" id="buscarProductos" name="q" value="<?= h($_GET['q'] ?? ''); ?>" placeholder="Escribí para buscar...">
+        </div>
+        <button type="submit" class="btn-mini">Buscar</button>
+    </div>
     <button type="button" class="btn-primario auto" onclick="abrirProducto(0)">Nuevo producto</button>
-    <button type="submit" class="btn-mini">Buscar</button>
 </form>
 <div class="panel">
     <table class="tabla"><thead><tr><th>Código</th><th>Producto</th><th>Unidad</th><th>P. Costo</th><th>P. Venta</th><th>Margen</th><th>Stock mín.</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -44,7 +50,7 @@ $unidades = run($conn, 'SELECT id_unidad, nombre, simbolo FROM unidades_medida O
             <input type="hidden" name="id" id="prodId" value="0">
             <div class="form-grid">
                 <div class="campo-mini full"><label>Nombre *</label><input type="text" name="nombre" id="prodNombre" required></div>
-                <div class="campo-mini"><label>Código</label><input type="text" name="codigo" id="prodCodigo" onkeydown="if ((event.key === '.' || event.key === ',') && /^\d*$/.test(this.value)) event.preventDefault()" oninput="validarCodigoProducto(this)"></div>
+                <div class="campo-mini"><label>Código (automático)</label><input type="text" id="prodCodigo" readonly placeholder="Se asigna al guardar"></div>
                 <div class="campo-mini"><label>Unidad</label><select name="unidad" id="prodUnidad" required>
                     <?php foreach ($unidades as $unidad): ?><option value="<?= (int)$unidad['id_unidad']; ?>"><?= h($unidad['nombre'] . ' (' . $unidad['simbolo'] . ')'); ?></option><?php endforeach; ?>
                 </select></div>
@@ -65,17 +71,18 @@ function limpiarValorNegativoProducto(input) {
     input.setCustomValidity('');
 }
 
-function validarCodigoProducto(input) {
-    input.setCustomValidity(/^\d+[.,]\d+$/.test(input.value.trim())
-        ? 'El código debe ser un número entero, sin decimales.'
-        : '');
-}
-
 function validarFormularioProducto(form) {
+    const nombre = document.getElementById('prodNombre');
+    const idProducto = Number(document.getElementById('prodId').value);
+    const nombreNormalizado = nombre.value.trim().toLocaleLowerCase();
+    const nombreDuplicado = <?= json_encode($nombresProductos, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>.some(function (producto) {
+        return Number(producto.id_producto) !== idProducto
+            && producto.nombre.trim().toLocaleLowerCase() === nombreNormalizado;
+    });
+    nombre.setCustomValidity(nombreDuplicado ? 'Ya existe un producto con ese nombre.' : '');
+
     for (const campo of form.elements) {
         if (!campo.willValidate) continue;
-
-        if (campo.name === 'codigo') validarCodigoProducto(campo);
 
         if (['costo', 'venta', 'stock_min'].includes(campo.name)) {
             const valor = campo.valueAsNumber;

@@ -1,9 +1,5 @@
 <?php
 declare(strict_types=1);
-/* ============================================================
-   FORRAJERÍA LOS PRIMOS — Panel Administrador (HU4 / RF04)
-    Panel organizado en admin/ — BD: Forrajería V1.sql
-   ============================================================ */
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/helpers.php';
 
@@ -101,7 +97,6 @@ $iconosNav = [
             <h2><span class="nav-icon"><?= $iconosNav[$sec] ?? $iconosNav['panel']; ?></span> <?= $titulos[$sec] ?? 'Panel'; ?></h2>
             <div class="topbar-derecha">
                 <span class="badge-caja badge-abierta"><span class="nav-icon small"><?= $iconosNav['sucursales']; ?></span> Vista global 3 locales</span>
-                <span class="fecha-hoy"><?= ucfirst(strftime('%A %d de %B de %Y', time())); ?></span>
             </div>
         </header>
         <main>
@@ -115,6 +110,7 @@ $iconosNav = [
 function abrirFormaPago(f) {
     document.getElementById('fpNombre').textContent = f.nombre;
     document.getElementById('fpNombreInput').value = f.nombre;
+    document.getElementById('fpNombreInput').setCustomValidity('');
     document.getElementById('fpId').value = f.id_forma_pago;
     document.getElementById('fpRecargo').value = f.comision_añadida;
     document.getElementById('fpDescuento').value = f.descuento;
@@ -124,10 +120,10 @@ function abrirFormaPago(f) {
 
 function abrirProducto(p) {
     var esEdicion = p && p.id_producto;
-    document.getElementById('tituloModalProducto').textContent = esEdicion ? 'Editar producto (RF04)' : 'Nuevo producto';
+    document.getElementById('tituloModalProducto').textContent = esEdicion ? 'Editar producto' : 'Nuevo producto';
     document.getElementById('prodId').value = esEdicion ? p.id_producto : 0;
     document.getElementById('prodNombre').value = esEdicion ? p.nombre : '';
-    document.getElementById('prodCodigo').value = esEdicion ? (p.codigo || '') : '';
+    document.getElementById('prodCodigo').value = esEdicion ? (p.codigo || 'Sin código asignado') : '';
     // CAMBIO: el selector trabaja con la clave foránea de unidades_medida.
     document.getElementById('prodUnidad').value = esEdicion ? p.id_unidad : document.getElementById('prodUnidad').options[0].value;
     document.getElementById('prodCosto').value = esEdicion ? p.precio_costo : '';
@@ -138,6 +134,7 @@ function abrirProducto(p) {
 function abrirSucursal(s) {
     document.getElementById('sucursalId').value = s.id_sucursal;
     document.getElementById('sucursalNombre').value = s.nombre;
+    document.getElementById('sucursalNombre').setCustomValidity('');
     document.getElementById('sucursalDireccion').value = s.direccion || '';
     document.getElementById('sucursalTelefono').value = s.telefono || '';
     document.getElementById('sucursalPassword').value = '';
@@ -173,6 +170,7 @@ function seleccionarUsuarioSucursal() {
     var opcion = selector.options[selector.selectedIndex];
     document.getElementById('sucursalUsuarioId').value = opcion ? opcion.value : '';
     document.getElementById('sucursalUsuario').value = opcion ? opcion.dataset.usuario : '';
+    document.getElementById('sucursalUsuario').setCustomValidity('');
     document.getElementById('sucursalNombreEncargado').value = opcion ? opcion.dataset.nombre : '';
     document.getElementById('sucursalPassword').value = '';
     establecerContrasenaSucursalVisible(false);
@@ -231,5 +229,6 @@ if (chkUsuario) {
     }
 })();
 </script>
+<script src="../js/tabla-ordenable.js"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ $solicitudes = run($conn, 'SELECT st.id_solicitud, st.id_producto, st.id_sucursa
     JOIN unidades_medida um ON um.id_unidad=p.id_unidad
     JOIN sucursales s ON s.id_sucursal=st.id_sucursal_destino
     JOIN usuarios u ON u.id_usuario=st.id_usuario_solicita
-    WHERE st.id_sucursal_origen=? AND st.id_traslado IS NULL
+    WHERE st.id_sucursal_origen=? AND st.id_traslado IS NULL AND st.fecha_atencion IS NULL
     ORDER BY st.fecha_solicitud, st.id_solicitud', 'i', [$SUC])->fetch_all(MYSQLI_ASSOC);
 $entrantes = run($conn, "SELECT t.id_traslado, s.nombre origen, t.fecha_envio,
     (SELECT GROUP_CONCAT(CONCAT(CAST(d.cantidad AS DECIMAL(12,2)),' × ',p.nombre) SEPARATOR ' · ')
@@ -37,18 +37,26 @@ $enviados = run($conn, "SELECT t.id_traslado, s.nombre destino, et.nombre estado
                 <p><?= fcant($solicitud['cantidad']); ?> <?= h($solicitud['unidad']); ?> de <?= h($solicitud['producto']); ?></p>
                 <small>Solicitada por <?= h($solicitud['usuario_solicita']); ?> · <?= h($solicitud['fecha_solicitud']); ?></small>
             </div>
-            <form method="POST">
-                <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
-                <input type="hidden" name="accion" value="aceptar_solicitud_traslado">
-                <input type="hidden" name="id_solicitud" value="<?= (int)$solicitud['id_solicitud']; ?>">
-                <button class="btn-primario auto">Aceptar y enviar</button>
-            </form>
+            <div class="acciones-solicitud">
+                <form method="POST">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+                    <input type="hidden" name="accion" value="aceptar_solicitud_traslado">
+                    <input type="hidden" name="id_solicitud" value="<?= (int)$solicitud['id_solicitud']; ?>">
+                    <button class="btn-primario auto">Aceptar y enviar</button>
+                </form>
+                <form method="POST">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
+                    <input type="hidden" name="accion" value="rechazar_solicitud_traslado">
+                    <input type="hidden" name="id_solicitud" value="<?= (int)$solicitud['id_solicitud']; ?>">
+                    <button class="btn-mini btn-rechazar" onclick="return confirm('¿Rechazar esta solicitud de traslado?')">Rechazar</button>
+                </form>
+            </div>
         </div>
     <?php endforeach; ?>
 <?php endif; ?>
 
 <div class="panel">
-    <h3>Enviar productos a otra sucursal (HU5 Esc.1)</h3>
+    <h3>Enviar productos a otra sucursal</h3>
     <p class="nota">El envío descuenta stock de este local al instante, queda "EN_TRANSITO" y NO suma a la caja del día.</p>
     <form method="POST" class="form-traslado">
         <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
@@ -72,7 +80,7 @@ $enviados = run($conn, "SELECT t.id_traslado, s.nombre destino, et.nombre estado
     </form>
 </div>
 
-<h3 class="titulo-bloque">Recepciones pendientes (HU5 Esc.2)</h3>
+<h3 class="titulo-bloque">Recepciones pendientes</h3>
 <div class="panel">
     <table class="tabla"><thead><tr><th>#</th><th>Origen</th><th>Productos</th><th>Fecha envío</th><th>Acción</th></tr></thead><tbody>
     <?php foreach ($entrantes as $t): ?>

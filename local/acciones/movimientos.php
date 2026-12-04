@@ -34,7 +34,7 @@ if ($acc === 'enviar_traslado') {
         if ($exception instanceof mysqli_sql_exception) ir('movimientos', 'Error al enviar el traslado.', true);
         throw $exception;
     }
-    ir('movimientos', 'Traslado #' . $trasladoId . ' enviado. No suma a la caja del día (HU5).');
+    ir('movimientos', 'Traslado #' . $trasladoId . ' enviado. No suma a la caja del día.');
 }
 
 if ($acc === 'aceptar_solicitud_traslado') {
@@ -47,7 +47,8 @@ if ($acc === 'aceptar_solicitud_traslado') {
                 st.cantidad, p.activo, p.stock_minimo
             FROM solicitudes_traslado st
             JOIN productos p ON p.id_producto=st.id_producto
-            WHERE st.id_solicitud=? AND st.id_sucursal_origen=? AND st.id_traslado IS NULL
+            WHERE st.id_solicitud=? AND st.id_sucursal_origen=?
+                AND st.id_traslado IS NULL AND st.fecha_atencion IS NULL
             FOR UPDATE', 'ii', [$solicitudId, $SUC])->fetch_assoc();
         if (!$solicitud || !(int)$solicitud['activo']) {
             throw new RuntimeException('La solicitud ya fue atendida o el producto no está disponible.');
@@ -79,7 +80,7 @@ if ($acc === 'aceptar_solicitud_traslado') {
             VALUES (?,?,?,?,?,?)', 'iiiids',
             [$SUC, $productoId, 6, $_SESSION['id_usuario'], -$cantidad, 'Solicitud admin #' . $solicitudId . '; traslado #' . $trasladoId]);
         run($conn, 'UPDATE solicitudes_traslado SET id_traslado=?, fecha_atencion=NOW()
-            WHERE id_solicitud=? AND id_traslado IS NULL', 'ii', [$trasladoId, $solicitudId]);
+            WHERE id_solicitud=? AND id_traslado IS NULL AND fecha_atencion IS NULL', 'ii', [$trasladoId, $solicitudId]);
         $conn->commit();
     } catch (Throwable $exception) {
         $conn->rollback();
@@ -89,6 +90,34 @@ if ($acc === 'aceptar_solicitud_traslado') {
     }
 
     ir('movimientos', 'Solicitud aceptada: traslado #' . $trasladoId . ' enviado; la otra sucursal ya puede recibirlo.');
+}
+
+if ($acc === 'rechazar_solicitud_traslado') {
+    $solicitudId = (int)($_POST['id_solicitud'] ?? 0);
+    if ($solicitudId <= 0) ir('movimientos', 'Solicitud de traslado inválida.', true);
+
+    $conn->begin_transaction();
+    try {
+        $solicitud = run($conn, 'SELECT id_solicitud FROM solicitudes_traslado
+            WHERE id_solicitud=? AND id_sucursal_origen=?
+                AND id_traslado IS NULL AND fecha_atencion IS NULL
+            FOR UPDATE', 'ii', [$solicitudId, $SUC])->fetch_assoc();
+        if (!$solicitud) {
+            throw new RuntimeException('La solicitud ya fue atendida o no corresponde a este local.');
+        }
+
+        run($conn, 'UPDATE solicitudes_traslado SET fecha_atencion=NOW()
+            WHERE id_solicitud=? AND id_traslado IS NULL AND fecha_atencion IS NULL',
+            'i', [$solicitudId]);
+        $conn->commit();
+    } catch (Throwable $exception) {
+        $conn->rollback();
+        if ($exception instanceof RuntimeException) ir('movimientos', $exception->getMessage(), true);
+        if ($exception instanceof mysqli_sql_exception) ir('movimientos', 'Error al rechazar la solicitud de traslado.', true);
+        throw $exception;
+    }
+
+    ir('movimientos', 'Solicitud de traslado rechazada. No se modificó el stock.');
 }
 
 if ($acc === 'recibir_traslado') {
@@ -119,7 +148,7 @@ if ($acc === 'recibir_traslado') {
         if ($exception instanceof mysqli_sql_exception) ir('movimientos', 'Error al confirmar la recepción.', true);
         throw $exception;
     }
-    ir('movimientos', 'Recepción confirmada: los triggers ingresaron el stock al local (HU5).');
+    ir('movimientos', 'Recepción confirmada: los triggers ingresaron el stock al local.');
 }
 
 ir('movimientos', 'Acción no reconocida.', true);

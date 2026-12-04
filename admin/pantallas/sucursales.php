@@ -14,13 +14,16 @@ foreach ($usuariosSucursal as $usuarioSucursal) {
         'nombre_completo' => $usuarioSucursal['nombre_completo'],
     ];
 }
+$sucursalesExistentes = array_map(function ($sucursal) {
+    return ['id' => (int)$sucursal['id_sucursal'], 'nombre' => $sucursal['nombre']];
+}, $listSuc);
+$usuariosExistentes = run($conn, 'SELECT id_usuario, usuario FROM usuarios')->fetch_all(MYSQLI_ASSOC);
 ?>
 <div class="toolbar">
     <h3>Gestión de sucursales</h3>
     <button class="btn-primario auto" onclick="document.getElementById('modalSucursal').hidden=false">Nueva sucursal</button>
 </div>
 <div class="panel">
-    <p class="nota">La desactivación es una baja lógica: conserva el histórico para reportes. Nunca se borra.</p>
     <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Dirección</th><th>Teléfono</th><th>Usuarios</th><th>Ventas hoy</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($listSuc as $s): ?>
         <?php $s['usuarios'] = $usuariosPorSucursal[(int)$s['id_sucursal']] ?? []; ?>
@@ -43,17 +46,17 @@ foreach ($usuariosSucursal as $usuarioSucursal) {
 <div class="modal-overlay" id="modalSucursal" hidden>
     <div class="modal">
         <h3>Nueva sucursal</h3>
-        <form method="POST">
+        <form method="POST" onsubmit="return validarNuevaSucursal(this)">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="nueva_sucursal">
             <div class="form-grid">
-                <div class="campo-mini full"><label>Nombre *</label><input type="text" name="nombre" required></div>
+                <div class="campo-mini full"><label>Nombre *</label><input type="text" name="nombre" maxlength="100" required oninput="limpiarNombreSucursal(this)"></div>
                 <div class="campo-mini"><label>Dirección</label><input type="text" name="direccion"></div>
-                <div class="campo-mini"><label>Teléfono</label><input type="text" name="telefono"></div>
+                <div class="campo-mini"><label>Teléfono</label><input type="tel" name="telefono" inputmode="tel" maxlength="50" title="Usá números y, si hace falta, +, espacios, guiones o paréntesis." oninput="limpiarTelefonoSucursal(this)"></div>
             </div>
             <div class="check-bloque"><label><input type="checkbox" name="crear_usuario" id="chkUsuario" checked> Crear usuario encargado (rol LOCAL)</label></div>
             <div class="form-grid" id="bloqueUsuario">
-                <div class="campo-mini"><label>Usuario *</label><input type="text" name="usuario" placeholder="local_oeste"></div>
+                <div class="campo-mini"><label>Usuario *</label><input type="text" name="usuario" placeholder="local_oeste" oninput="this.setCustomValidity('')"></div>
                 <div class="campo-mini"><label>Nombre completo *</label><input type="text" name="nombre_enc"></div>
                 <div class="campo-mini full"><label>Contraseña provisoria *</label><input type="text" name="password" value="local123"></div>
             </div>
@@ -67,15 +70,15 @@ foreach ($usuariosSucursal as $usuarioSucursal) {
 <div class="modal-overlay" id="modalEditarSucursal" hidden>
     <div class="modal">
         <h3>Modificar sucursal</h3>
-        <form method="POST">
+        <form method="POST" onsubmit="return validarSucursalEditada(this)">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="guardar_sucursal">
             <input type="hidden" name="id" id="sucursalId">
             <input type="hidden" name="usuario_id" id="sucursalUsuarioId">
             <div class="form-grid">
-                <div class="campo-mini full"><label for="sucursalNombre">Nombre *</label><input type="text" name="nombre" id="sucursalNombre" required></div>
+                <div class="campo-mini full"><label for="sucursalNombre">Nombre *</label><input type="text" name="nombre" id="sucursalNombre" maxlength="100" required oninput="limpiarNombreSucursal(this)"></div>
                 <div class="campo-mini"><label for="sucursalDireccion">Dirección</label><input type="text" name="direccion" id="sucursalDireccion"></div>
-                <div class="campo-mini"><label for="sucursalTelefono">Teléfono</label><input type="text" name="telefono" id="sucursalTelefono"></div>
+                <div class="campo-mini"><label for="sucursalTelefono">Teléfono</label><input type="tel" name="telefono" id="sucursalTelefono" inputmode="tel" maxlength="50" title="Usá números y, si hace falta, +, espacios, guiones o paréntesis." oninput="limpiarTelefonoSucursal(this)"></div>
             </div>
             <div class="check-bloque" id="selectorUsuarioSucursalBloque" hidden>
                 <label for="selectorUsuarioSucursal">Usuario de la sucursal</label>
@@ -85,7 +88,7 @@ foreach ($usuariosSucursal as $usuarioSucursal) {
                 <label><input type="checkbox" name="crear_usuario" id="chkCrearUsuarioSucursal" checked onchange="actualizarFormularioUsuarioSucursal()"> Crear usuario encargado (rol LOCAL)</label>
             </div>
             <div class="form-grid" id="datosUsuarioSucursal">
-                <div class="campo-mini"><label for="sucursalUsuario">Usuario *</label><input type="text" name="usuario" id="sucursalUsuario"></div>
+                <div class="campo-mini"><label for="sucursalUsuario">Usuario *</label><input type="text" name="usuario" id="sucursalUsuario" oninput="this.setCustomValidity('')"></div>
                 <div class="campo-mini"><label for="sucursalNombreEncargado">Nombre completo *</label><input type="text" name="nombre_enc" id="sucursalNombreEncargado"></div>
                 <div class="campo-mini full">
                     <label for="sucursalPassword" id="sucursalPasswordLabel">Contraseña provisoria *</label>
@@ -102,3 +105,84 @@ foreach ($usuariosSucursal as $usuarioSucursal) {
         </form>
     </div>
 </div>
+<script>
+const sucursalesRegistradas = <?= json_encode($sucursalesExistentes, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+const usuariosRegistrados = <?= json_encode($usuariosExistentes, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+function limpiarNombreSucursal(input) {
+    input.value = input.value.replace(/[^\p{L}\p{M}\p{N}\p{Zs}]/gu, '');
+    input.setCustomValidity('');
+}
+
+function limpiarTelefonoSucursal(input) {
+    input.value = input.value.replace(/[^0-9+() -]/g, '');
+    input.setCustomValidity('');
+}
+
+function normalizarDatoUnico(valor) {
+    return valor.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+}
+
+function existeSucursalConNombre(nombre, idExcluir) {
+    const nombreNormalizado = normalizarDatoUnico(nombre);
+    return sucursalesRegistradas.some(function (sucursal) {
+        return Number(sucursal.id) !== idExcluir
+            && normalizarDatoUnico(sucursal.nombre) === nombreNormalizado;
+    });
+}
+
+function existeUsuarioConNombre(nombre, idExcluir) {
+    const nombreNormalizado = normalizarDatoUnico(nombre);
+    return usuariosRegistrados.some(function (usuario) {
+        return Number(usuario.id_usuario) !== idExcluir
+            && normalizarDatoUnico(usuario.usuario) === nombreNormalizado;
+    });
+}
+
+function validarCamposSucursal(form, idSucursal, idUsuario, verificarUsuario) {
+    const nombre = form.querySelector('[name="nombre"]');
+    const usuario = form.querySelector('[name="usuario"]');
+    const telefono = form.querySelector('[name="telefono"]');
+    const nombreNormalizado = nombre.value.trim();
+    const valorTelefono = telefono.value.trim();
+    const nombreValido = nombreNormalizado === ''
+        || /^[\p{L}\p{M}\p{N}\p{Zs}]+$/u.test(nombreNormalizado);
+    nombre.setCustomValidity(!nombreValido
+        ? 'El nombre solo puede contener letras, números y espacios.'
+        : existeSucursalConNombre(nombre.value, idSucursal)
+            ? 'Ya existe una sucursal con ese nombre.'
+            : '');
+    telefono.setCustomValidity(valorTelefono !== ''
+        && (!/^[0-9+() -]+$/.test(valorTelefono) || !/[0-9]/.test(valorTelefono))
+        ? 'El teléfono solo puede contener números y símbolos telefónicos.'
+        : '');
+    if (verificarUsuario) {
+        usuario.setCustomValidity(existeUsuarioConNombre(usuario.value, idUsuario)
+            ? 'Ese nombre de usuario ya está en uso.'
+            : '');
+    } else {
+        usuario.setCustomValidity('');
+    }
+
+    for (const campo of [nombre, usuario, telefono]) {
+        if (campo.disabled || (!verificarUsuario && campo === usuario)) continue;
+        if (!campo.checkValidity()) {
+            campo.reportValidity();
+            return false;
+        }
+    }
+    return true;
+}
+
+function validarNuevaSucursal(form) {
+    const crearUsuario = document.getElementById('chkUsuario').checked;
+    return validarCamposSucursal(form, 0, 0, crearUsuario);
+}
+
+function validarSucursalEditada(form) {
+    const idSucursal = Number(document.getElementById('sucursalId').value);
+    const idUsuario = Number(document.getElementById('sucursalUsuarioId').value);
+    const crearUsuario = document.getElementById('chkCrearUsuarioSucursal').checked;
+    return validarCamposSucursal(form, idSucursal, idUsuario, idUsuario > 0 || crearUsuario);
+}
+</script>
