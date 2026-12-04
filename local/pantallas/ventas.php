@@ -11,7 +11,7 @@ $formas = run($conn, 'SELECT id_forma_pago, nombre, comision_añadida, descuento
     <div class="aviso-caja-cerrada">La caja está cerrada: no es posible realizar ventas hasta abrir un nuevo turno desde "Cierre de caja".</div>
 <?php endif; ?>
 <div class="offline-pos-entry">
-    <a class="btn-mini" href="../offline/pos.html">Preparar / abrir POS offline</a>
+    <a class="btn-mini" href="../offline/pos.html" target="_blank" rel="noopener noreferrer">Preparar / abrir POS offline</a>
     <span>Usá este dispositivo para guardar ventas provisionales si se corta la conexión.</span>
     <p id="offlinePosStatus" hidden role="status"></p>
 </div>
