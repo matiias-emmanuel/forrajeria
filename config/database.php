@@ -5,7 +5,7 @@ const DB_HOST = 'localhost';
 const DB_PORT = 3307;
 const DB_USER = 'root';
 const DB_PASS = '';
-const DB_NAME = 'forrajeria_db';
+const DB_NAME = 'forrajeria_bd';
 
 function db_connect(): mysqli
 {

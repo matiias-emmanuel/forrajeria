@@ -219,7 +219,7 @@ function agregarPago(fid){
     if (pagos.some(function(p){ return p.fp === fid; })) return toast('Ese medio ya está en la venta.', 'error');
     var rest = subtotal() - pagos.reduce(function(s,p){ return s + p.base; }, 0);
     if (rest <= 0.009) return toast('Pago ya asignado por completo: reducí un monto para liberar restante.', 'error');
-    pagos.push({ fp: fid, base: Math.round(rest * 100) / 100 });
+    pagos.push({ fp: fid, base: Math.round(rest * 100) / 100, cantidad_cuotas: 1 });
     renderPagos();
 }
 function cambiarBase(fid, val){
@@ -229,6 +229,11 @@ function cambiarBase(fid, val){
     var max = subtotal() - otros;
     if (v > max) { v = max; toast('No puede superar el restante.', 'error'); }
     p.base = Math.round(v * 100) / 100; renderPagos();
+}
+function cambiarCuotas(fid, cantidad){
+    var pago = pagos.find(function(x){ return x.fp === fid; });
+    if (pago) pago.cantidad_cuotas = Number(cantidad);
+    renderPagos();
 }
 function quitarPago(fid){ pagos = pagos.filter(function(x){ return x.fp !== fid; }); renderPagos(); }
 function calc(){
@@ -249,7 +254,13 @@ function renderPagos(){
     $('listaPagos').innerHTML = pagos.map(function(pg){
         var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
         var t = calc();
-        return '<div class="pago-item"><span class="pago-nombre">' + f.nombre + '</span>' +
+        var cuotas = [1].concat(f.cuotas || []);
+        var selectorCuotas = cuotas.length > 1
+            ? '<label class="pago-cuotas">Cuotas <select aria-label="Cuotas para ' + f.nombre + '" onchange="cambiarCuotas(' + pg.fp + ', this.value)">' +
+                cuotas.map(function(cantidad){ return '<option value="' + cantidad + '"' + (Number(pg.cantidad_cuotas) === Number(cantidad) ? ' selected' : '') + '>' + cantidad + (cantidad === 1 ? ' pago' : ' cuotas') + '</option>'; }).join('') +
+                '</select></label>'
+            : '';
+        return '<div class="pago-item"><span class="pago-nombre">' + f.nombre + '</span>' + selectorCuotas +
             '<input type="number" step="0.01" min="0" value="' + pg.base + '" onchange="cambiarBase(' + pg.fp + ', this.value)">' +
             '<span class="pago-final">= ' + fmon(t.porForma[pg.fp]) + '</span>' +
             '<button class="btn-quitar" onclick="quitarPago(' + pg.fp + ')">✕</button></div>';
@@ -284,7 +295,10 @@ function confirmar(){
             }),
             payments: pagos.map(function(payment){
                 var method = FORMAS.find(function(item){ return item.id_forma_pago === payment.fp; });
-                return { id: payment.fp, name: method.nombre, base: payment.base };
+                return {
+                    id: payment.fp, name: method.nombre, base: payment.base,
+                    cantidad_cuotas: payment.cantidad_cuotas
+                };
             })
         };
         var confirmButton = $('btnConfirmar');

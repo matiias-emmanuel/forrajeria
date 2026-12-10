@@ -57,7 +57,8 @@ if ($ventas) {
             $ventasPorTurno[$posicion[0]][$posicion[1]]['productos'][] = $detalle;
         }
     }
-    $pagos = run($conn, "SELECT vp.id_venta, fp.nombre AS nombre_forma, vp.monto AS monto_final
+    $pagos = run($conn, "SELECT vp.id_venta, fp.nombre AS nombre_forma, vp.monto AS monto_final,
+            vp.cantidad_cuotas
         FROM venta_pagos vp JOIN ventas v ON v.id_venta=vp.id_venta
         JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago
         WHERE $ventasWhere ORDER BY vp.id_venta, vp.id_forma_pago", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
@@ -123,7 +124,8 @@ if ($cajaConsultada > 0) {
                         <div class="detalle-linea"><span><?= h($producto['nombre']); ?></span><strong><?= fcant($producto['cantidad']); ?> <?= h($producto['unidad_medida']); ?></strong></div>
                     <?php endforeach; ?></div><?php else: ?><span class="texto-suave">Detalle no disponible</span><?php endif; ?></td>
                     <td><?php if ($venta['pagos']): foreach ($venta['pagos'] as $pago): ?>
-                        <span class="pago-linea"><?= h($pago['nombre_forma']); ?> <strong><?= fmon($pago['monto_final']); ?></strong></span>
+                        <span class="pago-linea"><?= h($pago['nombre_forma']); ?><?= (int)$pago['cantidad_cuotas'] > 1 ? ' · ' . (int)$pago['cantidad_cuotas'] . ' cuotas' : ''; ?>
+                            <strong><?= fmon($pago['monto_final']); ?></strong></span>
                     <?php endforeach; else: ?>
                         <small class="texto-suave">Sin desglose de pago registrado para esta venta.</small>
                     <?php endif; ?></td>

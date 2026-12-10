@@ -4,6 +4,32 @@ function esNombreFormaPagoValido(string $nombre): bool
     return preg_match('/\A[\p{L}\p{M}\p{N}\p{Zs}]{1,50}\z/u', $nombre) === 1;
 }
 
+function cuotasFormaPagoDesdePost($entrada): ?array
+{
+    $permitidas = [3, 6, 9, 12];
+    if ($entrada === null) return [];
+    if (!is_array($entrada)) return null;
+    $cuotas = [];
+    foreach ($entrada as $cantidad) {
+        $valor = filter_var($cantidad, FILTER_VALIDATE_INT);
+        if ($valor === false || !in_array($valor, $permitidas, true) || in_array($valor, $cuotas, true)) {
+            return null;
+        }
+        $cuotas[] = $valor;
+    }
+    sort($cuotas);
+    return $cuotas;
+}
+
+function guardarCuotasFormaPago(mysqli $conn, int $idFormaPago, array $cuotas): void
+{
+    run($conn, 'DELETE FROM formas_pago_cuotas WHERE id_forma_pago=?', 'i', [$idFormaPago]);
+    foreach ($cuotas as $cantidad) {
+        run($conn, 'INSERT INTO formas_pago_cuotas (id_forma_pago, cantidad_cuotas) VALUES (?,?)',
+            'ii', [$idFormaPago, $cantidad]);
+    }
+}
+
 if ($acc === 'nueva_forma_pago') {
     $nombreEntrada = $_POST['nombre'] ?? '';
     if (!is_string($nombreEntrada)) {
@@ -31,9 +57,16 @@ if ($acc === 'nueva_forma_pago') {
         || $recargo > 100 || $descuento > 100 || ($recargo > 0 && $descuento > 0)) {
         ir('pagos', 'Ingresá un recargo o un descuento entre 0 y 100, no ambos.', true);
     }
+    $cuotas = cuotasFormaPagoDesdePost($_POST['cuotas'] ?? null);
+    if ($cuotas === null) ir('pagos', 'Seleccioná cuotas válidas.', true);
+    $conn->begin_transaction();
     try {
-        run($conn, 'INSERT INTO formas_pago (nombre, comision_añadida, descuento) VALUES (?,?,?)', 'sdd', [$nombre, $recargo, $descuento]);
+        run($conn, 'INSERT INTO formas_pago (nombre, comision_añadida, descuento) VALUES (?,?,?)',
+            'sdd', [$nombre, $recargo, $descuento]);
+        guardarCuotasFormaPago($conn, (int)$conn->insert_id, $cuotas);
+        $conn->commit();
     } catch (mysqli_sql_exception $exception) {
+        $conn->rollback();
         ir('pagos', 'Esa forma de pago ya existe.', true);
     }
     ir('pagos', 'Forma de pago agregada.');
@@ -75,9 +108,19 @@ if ($acc === 'guardar_forma_pago') {
         || $recargo > 100 || $descuento > 100 || ($recargo > 0 && $descuento > 0)) {
         ir('pagos', 'Ingresá un recargo o un descuento entre 0 y 100, no ambos.', true);
     }
-    run($conn, 'UPDATE formas_pago SET nombre=?, comision_añadida=?, descuento=? WHERE id_forma_pago=?', 'sddi',
-        [$nombre, $recargo, $descuento, $id]);
-    ir('pagos', 'Forma de pago actualizada: nombre y porcentajes rigen al instante en el POS.');
+    $cuotas = cuotasFormaPagoDesdePost($_POST['cuotas'] ?? null);
+    if ($cuotas === null) ir('pagos', 'Seleccioná cuotas válidas.', true);
+    $conn->begin_transaction();
+    try {
+        run($conn, 'UPDATE formas_pago SET nombre=?, comision_añadida=?, descuento=? WHERE id_forma_pago=?',
+            'sddi', [$nombre, $recargo, $descuento, $id]);
+        guardarCuotasFormaPago($conn, $id, $cuotas);
+        $conn->commit();
+    } catch (Throwable $exception) {
+        $conn->rollback();
+        throw $exception;
+    }
+    ir('pagos', 'Forma de pago actualizada: nombre, porcentajes y cuotas rigen al instante en el POS.');
 }
 
 if ($acc === 'toggle_forma_pago') {

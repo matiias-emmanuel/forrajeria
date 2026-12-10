@@ -1,5 +1,14 @@
 <?php
-$formas = run($conn, 'SELECT * FROM formas_pago ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
+$formas = run($conn, "SELECT fp.*,
+    COALESCE((SELECT GROUP_CONCAT(fpc.cantidad_cuotas ORDER BY fpc.cantidad_cuotas)
+        FROM formas_pago_cuotas fpc WHERE fpc.id_forma_pago=fp.id_forma_pago), '') AS cuotas_configuradas
+    FROM formas_pago fp ORDER BY fp.id_forma_pago")->fetch_all(MYSQLI_ASSOC);
+foreach ($formas as &$forma) {
+    $forma['cuotas'] = $forma['cuotas_configuradas'] === ''
+        ? [] : array_map('intval', explode(',', $forma['cuotas_configuradas']));
+    unset($forma['cuotas_configuradas']);
+}
+unset($forma);
 $formasParaValidar = array_map(function ($forma) {
     return ['id' => (int)$forma['id_forma_pago'], 'nombre' => $forma['nombre']];
 }, $formas);
@@ -18,15 +27,22 @@ $formasParaValidar = array_map(function ($forma) {
         <div class="campo-pago-form-field campo-pago-form-descuento"><label for="nuevoDescuento">Descuento %</label>
             <input type="number" class="campo-pago-porcentaje descuento" id="nuevoDescuento" step="0.01" min="0" max="100" name="descuento" value="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
         </div>
+        <fieldset class="campo-pago-cuotas"><legend>Cuotas disponibles</legend>
+            <?php foreach ([3, 6, 9, 12] as $cantidad): ?>
+                <label><input type="checkbox" name="cuotas[]" value="<?= $cantidad; ?>"> <?= $cantidad; ?></label>
+            <?php endforeach; ?>
+        </fieldset>
         <button class="btn-primario auto">Agregar forma de pago</button>
     </form>
-    <table class="tabla"><thead><tr><th>Medio de pago</th><th>Recargo %</th><th>Descuento %</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <table class="tabla"><thead><tr><th>Medio de pago</th><th>Cuotas</th><th>Recargo %</th><th>Descuento %</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($formas as $f): ?>
         <tr>
-            <td><strong><?= h($f['nombre']); ?></strong></td><td class="num"><?= h($f['comision_añadida']); ?></td>
+            <td><strong><?= h($f['nombre']); ?></strong></td>
+            <td><?= $f['cuotas'] ? '1, ' . h(implode(', ', $f['cuotas'])) : '1'; ?></td>
+            <td class="num"><?= h($f['comision_añadida']); ?></td>
             <td class="num"><?= h($f['descuento']); ?></td><td><?= $f['activa'] ? 'Activa' : 'Inactiva'; ?></td>
             <td>
-                <button class="btn-mini" onclick='abrirFormaPago(<?= json_encode($f, JSON_HEX_APOS | JSON_HEX_QUOT); ?>)'>Editar %</button>
+                <button class="btn-mini" onclick='abrirFormaPago(<?= json_encode($f, JSON_HEX_APOS | JSON_HEX_QUOT); ?>)'>Editar</button>
                 <form method="POST" class="form-inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
                     <input type="hidden" name="accion" value="toggle_forma_pago"><input type="hidden" name="id" value="<?= $f['id_forma_pago']; ?>">
                     <button class="btn-mini gris"><?= $f['activa'] ? 'Desactivar' : 'Activar'; ?></button>
@@ -47,8 +63,13 @@ $formasParaValidar = array_map(function ($forma) {
                 <div class="campo-mini full"><label for="fpNombreInput">Nombre</label><input type="text" name="nombre" id="fpNombreInput" maxlength="50" required oninput="limpiarNombreFormaPago(this)"></div>
                 <div class="campo-mini"><label>Recargo % (comisión añadida)</label><input type="number" step="0.01" min="0" max="100" name="recargo" id="fpRecargo" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
                 <div class="campo-mini"><label>Descuento %</label><input type="number" step="0.01" min="0" max="100" name="descuento" id="fpDescuento" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
+                <fieldset class="campo-pago-cuotas full"><legend>Cuotas disponibles</legend>
+                    <?php foreach ([3, 6, 9, 12] as $cantidad): ?>
+                        <label><input type="checkbox" name="cuotas[]" value="<?= $cantidad; ?>"> <?= $cantidad; ?></label>
+                    <?php endforeach; ?>
+                </fieldset>
             </div>
-            <p class="nota">Ej: Efectivo 10% dto. · Mercado Pago 1,5% recargo · Tarjeta 5% recargo.</p>
+            <p class="nota">Las cuotas son solo informativas. El cobro se registra una sola vez; la financiación la gestiona el banco.</p>
             <div class="modal-botones">
                 <button type="button" class="btn-secundario" onclick="document.getElementById('modalFormaPago').hidden=true">Cancelar</button>
                 <button class="btn-primario">Guardar</button>

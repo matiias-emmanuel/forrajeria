@@ -114,6 +114,9 @@ function abrirFormaPago(f) {
     document.getElementById('fpId').value = f.id_forma_pago;
     document.getElementById('fpRecargo').value = f.comision_añadida;
     document.getElementById('fpDescuento').value = f.descuento;
+    document.querySelectorAll('#modalFormaPago [name="cuotas[]"]').forEach(function (checkbox) {
+        checkbox.checked = f.cuotas.indexOf(Number(checkbox.value)) !== -1;
+    });
     actualizarExclusionPorcentajes('editar');
     document.getElementById('modalFormaPago').hidden = false;
 }
@@ -216,6 +219,7 @@ if (chkUsuario) {
         document.getElementById('bloqueUsuario').hidden = !e.target.checked;
     });
 }
+/* mostrar y quitar notificaciones temporales*/
 (function () {
     var b = document.body;
     var texto = b.dataset.msg || b.dataset.err;

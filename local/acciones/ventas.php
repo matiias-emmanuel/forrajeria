@@ -23,10 +23,24 @@ foreach ($pagos as $pago) {
     if ($formaId <= 0 || $base <= 0 || isset($formasUsadas[$formaId])) {
         ir('ventas', 'Medio de pago inválido o repetido.', true);
     }
-    $forma = run($conn, 'SELECT nombre, comision_añadida, descuento, activa FROM formas_pago WHERE id_forma_pago=?', 'i', [$formaId])->fetch_assoc();
+    $forma = run($conn, 'SELECT nombre, comision_añadida, descuento, activa
+        FROM formas_pago WHERE id_forma_pago=?', 'i', [$formaId])->fetch_assoc();
     if (!$forma || !(int)$forma['activa']) ir('ventas', 'Medio de pago inválido.', true);
+    $cantidadCuotas = filter_var($pago['cantidad_cuotas'] ?? 1, FILTER_VALIDATE_INT);
+    $cuotasConfiguradas = array_map('intval', array_column(
+        run($conn, 'SELECT cantidad_cuotas FROM formas_pago_cuotas WHERE id_forma_pago=?',
+            'i', [$formaId])->fetch_all(MYSQLI_ASSOC),
+        'cantidad_cuotas'
+    ));
+    if ($cantidadCuotas === false || $cantidadCuotas < 1
+        || ($cantidadCuotas !== 1 && !in_array($cantidadCuotas, $cuotasConfiguradas, true))) {
+        ir('ventas', 'La cantidad de cuotas no está habilitada para ese medio de pago.', true);
+    }
     $final = round($base - $base * (float)$forma['descuento'] / 100 + $base * (float)$forma['comision_añadida'] / 100, 2);
-    $detallePagos[] = ['id' => $formaId, 'nombre' => $forma['nombre'], 'base' => $base, 'final' => $final];
+    $detallePagos[] = [
+        'id' => $formaId, 'nombre' => $forma['nombre'], 'base' => $base,
+        'final' => $final, 'cantidad_cuotas' => $cantidadCuotas
+    ];
     $formasUsadas[$formaId] = true;
     $sumBase += $base;
 }
@@ -70,8 +84,8 @@ try {
 
     foreach ($detallePagos as $pago) {
         // CAMBIO: la tabla normalizada registra FK de forma de pago y monto final.
-        run($conn, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto) VALUES (?,?,?)',
-            'iid', [$idVenta, $pago['id'], $pago['final']]);
+        run($conn, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto, cantidad_cuotas) VALUES (?,?,?,?)',
+            'iidi', [$idVenta, $pago['id'], $pago['final'], $pago['cantidad_cuotas']]);
     }
     foreach ($detalle as $linea) {
         run($conn, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario) VALUES (?,?,?,?)',

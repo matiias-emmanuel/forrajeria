@@ -201,7 +201,11 @@
                 (Number(method.descuento) ? Number(method.descuento) + '% dto.' :
                     (Number(method.comision_añadida) ? '+' + Number(method.comision_añadida) + '%' : 'Sin recargo'));
             button.addEventListener('click', function () {
-                payments.push({ id: Number(method.id_forma_pago), base: Math.round(totals().remaining * 100) / 100 });
+                payments.push({
+                    id: Number(method.id_forma_pago),
+                    base: Math.round(totals().remaining * 100) / 100,
+                    cantidad_cuotas: 1
+                });
                 renderCart();
             });
             target.appendChild(button);
@@ -219,6 +223,22 @@
             row.className = 'pos-payment-row';
             var name = document.createElement('strong');
             name.textContent = method.nombre;
+            var installmentOptions = [1].concat(method.cuotas || []);
+            var installments = null;
+            if (installmentOptions.length > 1) {
+                installments = document.createElement('select');
+                installments.setAttribute('aria-label', 'Cuotas para ' + method.nombre);
+                installmentOptions.forEach(function (count) {
+                    var option = document.createElement('option');
+                    option.value = count;
+                    option.textContent = count + (Number(count) === 1 ? ' pago' : ' cuotas');
+                    option.selected = Number(payment.cantidad_cuotas) === Number(count);
+                    installments.appendChild(option);
+                });
+                installments.addEventListener('change', function () {
+                    payment.cantidad_cuotas = Number(installments.value);
+                });
+            }
             var amount = document.createElement('input');
             amount.type = 'number';
             amount.min = '0.01';
@@ -240,7 +260,9 @@
                 payments = payments.filter(function (entry) { return entry !== payment; });
                 renderCart();
             });
-            row.append(name, amount, remove);
+            row.append(name);
+            if (installments) row.append(installments);
+            row.append(amount, remove);
             target.appendChild(row);
         });
     }
@@ -396,7 +418,12 @@
                 var method = snapshot.paymentMethods.find(function (item) {
                     return Number(item.id_forma_pago) === Number(payment.id);
                 });
-                return { id: Number(payment.id), name: method.nombre, base: Number(payment.base) };
+                return {
+                    id: Number(payment.id),
+                    name: method.nombre,
+                    base: Number(payment.base),
+                    cantidad_cuotas: Number(payment.cantidad_cuotas)
+                };
             })
         };
         byId('confirmSale').disabled = true;

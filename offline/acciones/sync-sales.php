@@ -225,9 +225,19 @@ foreach ($sales as $queuedSale) {
             if (!$method || !(int)$method['activa']) {
                 throw new DomainException('Uno de los medios de pago ya no está activo.');
             }
+            $configuredInstallments = array_map('intval', array_column(
+                run($connection, 'SELECT cantidad_cuotas FROM formas_pago_cuotas WHERE id_forma_pago=?',
+                    'i', [$methodId])->fetch_all(MYSQLI_ASSOC),
+                'cantidad_cuotas'
+            ));
+            $installments = filter_var($payment['cantidad_cuotas'] ?? 1, FILTER_VALIDATE_INT);
+            if ($installments === false || $installments < 1 ||
+                ($installments !== 1 && !in_array($installments, $configuredInstallments, true))) {
+                throw new DomainException('La cantidad de cuotas no está habilitada para uno de los medios de pago.');
+            }
             $final = round($base - $base * (float)$method['descuento'] / 100
                 + $base * (float)$method['comision_añadida'] / 100, 2);
-            $paymentDetails[] = ['id' => $methodId, 'final' => $final];
+            $paymentDetails[] = ['id' => $methodId, 'final' => $final, 'cantidad_cuotas' => $installments];
             $usedMethods[$methodId] = true;
             $paymentTotal += $base;
         }
@@ -240,8 +250,8 @@ foreach ($sales as $queuedSale) {
             VALUES (?,?,?,?,?)', 'iiids', [$branchId, $userId, $cashId, $total, $databaseSaleTime]);
         $saleId = (int)$connection->insert_id;
         foreach ($paymentDetails as $payment) {
-            run($connection, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto) VALUES (?,?,?)',
-                'iid', [$saleId, $payment['id'], $payment['final']]);
+            run($connection, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto, cantidad_cuotas) VALUES (?,?,?,?)',
+                'iidi', [$saleId, $payment['id'], $payment['final'], $payment['cantidad_cuotas']]);
         }
         foreach ($details as $detail) {
             run($connection, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario)
