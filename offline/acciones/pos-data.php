@@ -9,6 +9,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
+// Permite consultar la snapshot solo a una sesion LOCAL con sucursal asignada.
 if (($_SESSION['rol'] ?? '') !== 'LOCAL' || empty($_SESSION['id_usuario']) || empty($_SESSION['id_sucursal'])) {
     http_response_code(401);
     echo json_encode(['error' => 'Se requiere una sesión local activa.']);
@@ -22,8 +23,10 @@ if (!$connection) {
     exit;
 }
 
+// Reune en una sola respuesta los datos que el POS necesita para vender sin conexion.
 try {
     $branchId = (int)$_SESSION['id_sucursal'];
+    // Obtiene la caja abierta de la sucursal, si existe.
     $cash = run($connection, "SELECT c.id_cierre FROM cierre_caja c
         JOIN estados_cierre ec ON ec.id_estado=c.id_estado
         WHERE c.id_sucursal=? AND ec.nombre='ABIERTA' LIMIT 1", 'i', [$branchId])->fetch_assoc();
@@ -34,6 +37,7 @@ try {
         JOIN unidades_medida um ON um.id_unidad=p.id_unidad
         LEFT JOIN stock s ON s.id_producto=p.id_producto AND s.id_sucursal=?
         WHERE p.activo=1 ORDER BY p.nombre', 'i', [$branchId])->fetch_all(MYSQLI_ASSOC);
+    // Carga los medios de pago activos y sus planes de cuotas, recargos y descuentos.
     $paymentMethods = run($connection, 'SELECT id_forma_pago, nombre FROM formas_pago
         WHERE activa=1 ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
     $plansByMethod = [];
@@ -51,6 +55,7 @@ try {
         $paymentMethod['planes'] = $plansByMethod[(int)$paymentMethod['id_forma_pago']] ?? [];
     }
     unset($paymentMethod);
+    // Devuelve una snapshot serializable que el POS puede aplicar y guardar en IndexedDB.
     echo json_encode([
         'csrf' => $_SESSION['csrf'],
         'branchId' => $branchId,
@@ -63,8 +68,10 @@ try {
         'fetchedAt' => gmdate(DATE_ATOM),
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (Throwable $exception) {
+    // Evita exponer detalles internos de la base de datos al cliente.
     http_response_code(503);
     echo json_encode(['error' => 'No se pudieron cargar los datos del punto de venta.']);
 } finally {
+    // Cierra la conexion tanto si la consulta termino bien como si hubo un error.
     $connection->close();
 }

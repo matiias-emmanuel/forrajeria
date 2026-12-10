@@ -9,6 +9,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
+// Devuelve una respuesta JSON de sincronizacion de ventas y termina la solicitud.
 function salesSyncResponse(int $status, array $body): void
 {
     http_response_code($status);
@@ -16,6 +17,7 @@ function salesSyncResponse(int $status, array $body): void
     exit;
 }
 
+// Convierte un valor numerico positivo a float; devuelve null si no es valido.
 function salePositiveNumber($value): ?float
 {
     if (!is_numeric($value)) {

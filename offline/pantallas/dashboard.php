@@ -1,4 +1,5 @@
 <?php
+// Expone al JavaScript del modulo las rutas y permisos proporcionados por el controlador.
 $offlineConfig = [
     'syncUrl' => 'acciones/sync.php',
     'salesSyncUrl' => 'acciones/sync-sales.php',
@@ -44,6 +45,7 @@ $offlineConfig = [
         </button>
     </section>
 
+    <!-- Aclara que permisos de sincronizacion tiene el rol de esta sesion. -->
     <?php if (!$canSync && !$canSyncSales): ?>
     <p class="notice">La cola local está disponible en este navegador, pero este rol no puede sincronizar operaciones.</p>
     <?php elseif (!$canSync): ?>
@@ -58,6 +60,7 @@ $offlineConfig = [
         <div id="queueList" class="queue-list" aria-live="polite"><p class="empty-state">Cargando cola local…</p></div>
     </section>
 
+    <!-- El historial remoto complementa la cola local que se muestra arriba. -->
     <section class="content-section history-section">
         <div class="section-heading"><div><p class="eyebrow">Servidor</p><h2>Últimas sincronizaciones</h2></div></div>
         <div id="syncHistory" class="history-list"><p class="empty-state">Cargando historial…</p></div>

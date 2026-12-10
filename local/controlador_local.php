@@ -14,6 +14,7 @@ if (($_SESSION['rol'] ?? '') !== 'LOCAL') { header('Location: ' . $rootUrl . '/i
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 
 $conn = db_connect();
+// Redirige a la seccion indicada y muestra un mensaje de exito o error.
 function ir($sec, $msg, $err = false){
     global $rootUrl;
     header('Location: controlador_local.php?sec='.$sec.'&'.($err?'err':'msg').'='.urlencode($msg));
@@ -137,6 +138,7 @@ $iconosNav = [
 
 <?php if ($sec === 'ventas'): ?>
 <script>
+// Configura los endpoints y permisos que usan el POS y el gestor offline.
 window.OFFLINE_CONFIG = {
     syncUrl: '../offline/acciones/sync.php',
     salesSyncUrl: '../offline/acciones/sync-sales.php',
@@ -148,6 +150,7 @@ window.OFFLINE_CONFIG = {
     canSync: false,
     canSyncSales: true
 };
+// Proporciona los datos iniciales del POS para renderizarlo y preparar la copia local.
 window.OFFLINE_POS_BOOTSTRAP = <?= json_encode([
     'csrf' => $_SESSION['csrf'],
     'branchId' => $SUC,
@@ -168,13 +171,18 @@ var PRODUCTOS = <?= json_encode($productos, JSON_UNESCAPED_UNICODE); ?>;
 var FORMAS = <?= json_encode($formas, JSON_UNESCAPED_UNICODE); ?>;
 var CAJA_ABIERTA = <?= $cajaAbierta ? 'true' : 'false'; ?>;
 var carrito = [], pagos = [];
+// Busca un elemento de la pantalla por su ID.
 function $(id){ return document.getElementById(id); }
+// Formatea importes en pesos argentinos.
 function fmon(n){ return '$ ' + Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+// Formatea cantidades con dos decimales para mostrarlas en el POS.
 function fcant(n){ return Number(n).toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
-// CAMBIO: unidades fraccionables según el símbolo del catálogo normalizado.
+// Identifica las unidades de medida que admiten cantidades fraccionarias.
 function frac(p){ return ['KG', 'G', 'LT'].indexOf(p.unidad_medida) !== -1; }
+// Muestra un aviso temporal de exito o error.
 function toast(t, tipo){ var d = document.createElement('div'); d.className = 'toast ' + (tipo || 'ok'); d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3500); }
 
+// Filtra y muestra las tarjetas de productos que coinciden con la busqueda.
 function renderProductos(f){
     f = (f || '').toLowerCase();
     var lista = PRODUCTOS.filter(function(p){ return p.nombre.toLowerCase().indexOf(f) > -1 || (p.codigo || '').toLowerCase().indexOf(f) > -1; });
@@ -185,6 +193,7 @@ function renderProductos(f){
             '<p class="stock' + (p.stock <= 5 ? ' stock-bajo' : '') + '">Stock: ' + fcant(p.stock) + '</p></div>';
     }).join('') : '<p class="carrito-vacio">Sin resultados.</p>';
 }
+// Agrega una unidad del producto al carrito si hay caja abierta y stock suficiente.
 function agregar(id){
     if (!CAJA_ABIERTA) return toast('La caja está cerrada: no se puede vender.', 'error');
     var p = PRODUCTOS.find(function(x){ return x.id_producto === id; });
@@ -194,6 +203,7 @@ function agregar(id){
     if (it) it.cant += 1; else carrito.push({ id: id, cant: 1 });
     renderCarrito();
 }
+// Cambia la cantidad de un producto y la limita al stock disponible.
 function cambiarCant(id, val){
     var p = PRODUCTOS.find(function(x){ return x.id_producto === id; });
     var it = carrito.find(function(i){ return i.id === id; });
@@ -207,8 +217,11 @@ function cambiarCant(id, val){
     }
     it.cant = v; renderCarrito();
 }
+// Quita un producto del carrito y vuelve a actualizar sus totales.
 function quitar(id){ carrito = carrito.filter(function(i){ return i.id !== id; }); renderCarrito(); }
+// Calcula el subtotal de los productos del carrito.
 function subtotal(){ return carrito.reduce(function(s, i){ var p = PRODUCTOS.find(function(x){ return x.id_producto === i.id; }); return s + i.cant * p.precio_venta; }, 0); }
+// Dibuja el carrito y actualiza la seccion de pagos.
 function renderCarrito(){
     $('carritoItems').innerHTML = carrito.length ? carrito.map(function(i){
         var p = PRODUCTOS.find(function(x){ return x.id_producto === i.id; });
@@ -219,6 +232,7 @@ function renderCarrito(){
     }).join('') : '<p class="carrito-vacio">Carrito vacío.<br>Hacé clic en un producto.</p>';
     renderPagos();
 }
+// Agrega un medio de pago y le asigna el saldo pendiente de la venta.
 function agregarPago(fid){
     if (!carrito.length) return toast('Agregá productos antes de asignar el pago.', 'error');
     if (pagos.some(function(p){ return p.fp === fid; })) return toast('Ese medio ya está en la venta.', 'error');
@@ -227,6 +241,7 @@ function agregarPago(fid){
     pagos.push({ fp: fid, base: Math.round(rest * 100) / 100, cantidad_cuotas: 1 });
     renderPagos();
 }
+// Cambia el importe base de un medio de pago sin superar el total restante.
 function cambiarBase(fid, val){
     var p = pagos.find(function(x){ return x.fp === fid; });
     var otros = pagos.reduce(function(s,x){ return s + (x.fp === fid ? 0 : x.base); }, 0);
@@ -235,6 +250,7 @@ function cambiarBase(fid, val){
     if (v > max) { v = max; toast('No puede superar el restante.', 'error'); }
     p.base = Math.round(v * 100) / 100; renderPagos();
 }
+// Cambia la cantidad de cuotas de un pago y valida las opciones personalizadas.
 function cambiarCuotas(fid, cantidad){
     var pago = pagos.find(function(x){ return x.fp === fid; });
     if (!pago) return;
@@ -253,7 +269,9 @@ function cambiarCuotas(fid, cantidad){
     }
     renderPagos();
 }
+// Quita un medio de pago y actualiza los importes de la venta.
 function quitarPago(fid){ pagos = pagos.filter(function(x){ return x.fp !== fid; }); renderPagos(); }
+// Obtiene los planes de cuotas, adaptando tambien la configuracion de formatos anteriores.
 function planesDe(forma){
     if (Array.isArray(forma.planes)) return forma.planes;
     return [{cantidad_cuotas:1, recargo:Number(forma.comision_añadida) || 0, descuento:Number(forma.descuento) || 0}]
@@ -261,10 +279,12 @@ function planesDe(forma){
             return {cantidad_cuotas:Number(cantidad), recargo:Number(forma.comision_añadida) || 0, descuento:Number(forma.descuento) || 0};
         }));
 }
+// Busca la tasa de una cantidad de cuotas o devuelve una tasa neutral si no hay configuracion.
 function tasaCuota(forma, cantidad){
     return planesDe(forma).find(function(plan){ return Number(plan.cantidad_cuotas) === Number(cantidad); })
         || {cantidad_cuotas:Number(cantidad), recargo:0, descuento:0};
 }
+// Genera el texto del recargo o descuento porcentual aplicado.
 function tasaEtiqueta(tasa){
     var recargo = Number(tasa.recargo) || 0, descuento = Number(tasa.descuento) || 0;
     var formato = function(valor){ return Number(valor).toLocaleString('es-AR', {maximumFractionDigits:2}); };
@@ -272,9 +292,11 @@ function tasaEtiqueta(tasa){
     if (descuento > 0) return '-' + formato(descuento) + '% descuento';
     return '0%';
 }
+// Devuelve la etiqueta adecuada para un pago unico o un plan de cuotas.
 function nombrePlan(cantidad){
     return Number(cantidad) === 1 ? '1 pago' : Number(cantidad) + ' cuotas';
 }
+// Valida y aplica una cantidad de cuotas ingresada manualmente.
 function cambiarCuotaPersonalizada(fid, cantidad){
     var valor = Number(cantidad);
     if (!Number.isInteger(valor) || valor < 1 || valor > 24) {
@@ -285,6 +307,7 @@ function cambiarCuotaPersonalizada(fid, cantidad){
     if (pago) pago.cantidad_cuotas = valor;
     renderPagos();
 }
+// Calcula subtotal, descuentos, recargos, totales por medio de pago y saldo pendiente.
 function calc(){
     var sub = subtotal(), desc = 0, com = 0, porForma = {};
     pagos.forEach(function(pg){
@@ -295,6 +318,7 @@ function calc(){
     });
     return { sub: sub, desc: desc, com: com, total: sub - desc + com, porForma: porForma, rest: sub - pagos.reduce(function(s,p){ return s + p.base; }, 0) };
 }
+// Dibuja los medios de pago, planes de cuotas y resumen de importes.
 function renderPagos(){
     $('botonesPago').innerHTML = FORMAS.map(function(f){
         var planes = planesDe(f);
@@ -340,12 +364,14 @@ function renderPagos(){
     $('filaCom').hidden = t.com <= 0;  $('tCom').textContent = '+ ' + fmon(t.com);
     $('tTotal').textContent = fmon(t.total);
 }
+// Valida el carrito y el pago; sin conexion guarda la venta en IndexedDB en vez de enviarla al formulario.
 function confirmar(){
     if (!CAJA_ABIERTA) return toast('La caja está cerrada. Abrí un nuevo turno.', 'error');
     if (!carrito.length) return toast('El carrito está vacío.', 'error');
     if (!pagos.length) return toast('Debés seleccionar al menos un medio de pago.', 'error');
     var t = calc();
     if (t.rest > 0.009) return toast('Falta asignar ' + fmon(t.rest) + ' al pago.', 'error');
+    // Construye y encola una venta provisional; con conexion conserva el envio normal del POS.
     if (!navigator.onLine && window.offlineSalesManager) {
         var sale = {
             branchId: <?= $SUC; ?>,
@@ -391,6 +417,7 @@ function confirmar(){
     $('formVenta').hidden = false;
     $('formVenta').submit();
 }
+// Prepara la interfaz del POS y conecta sus controles con las funciones de venta.
 document.addEventListener('DOMContentLoaded', function(){
     renderProductos();
     renderCarrito();
@@ -403,6 +430,7 @@ document.addEventListener('DOMContentLoaded', function(){
 <?php else: ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Muestra los mensajes flash de las secciones locales que no son Ventas.
     var body = document.body;
     var texto = body.dataset.msg || body.dataset.err;
     if (!texto) return;

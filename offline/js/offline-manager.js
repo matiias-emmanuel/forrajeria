@@ -1,9 +1,11 @@
+// Define el gestor compartido de almacenamiento local, conectividad y sincronizacion.
 (function (global) {
     'use strict';
 
     var config = global.OFFLINE_CONFIG || {};
     var DB_NAME = 'OfflineDB';
 
+    // Abre OfflineDB, prepara el Service Worker y sincroniza colas al iniciar si hay conexion.
     function OfflineManager() {
         if (!global.Dexie) throw new Error('No se pudo cargar Dexie.js. Conectate y recargá el módulo.');
         this.db = new global.Dexie(DB_NAME);
@@ -32,6 +34,7 @@
         }
     }
 
+    // Actualiza el estado de conexion y dispara la sincronizacion cuando vuelve internet.
     OfflineManager.prototype.bindNetworkEvents = function () {
         var self = this;
         global.addEventListener('online', function () {
@@ -41,6 +44,7 @@
         global.addEventListener('offline', function () { self.updateConnection(); });
     };
 
+    // Registra el Service Worker del POS, espera a que se active y limpia un registro antiguo.
     OfflineManager.prototype.registerServiceWorker = function () {
         var supported = 'serviceWorker' in navigator &&
             (location.protocol === 'https:' || location.hostname === 'localhost');
@@ -86,6 +90,7 @@
         }.bind(this));
     };
 
+    // Valida y guarda una operacion CRUD generica para enviarla al servidor mas tarde.
     OfflineManager.prototype.queueOperation = async function (type, table, data) {
         await this.dbReady;
         type = String(type || '').toUpperCase();
@@ -104,6 +109,7 @@
         return entry.uuid;
     };
 
+    // Envia en lotes las operaciones y ventas pendientes, y actualiza sus estados locales.
     OfflineManager.prototype.syncPending = async function () {
         if (this.syncing || !navigator.onLine || (!config.canSync && !config.canSyncSales)) return;
         await this.dbReady;
@@ -164,6 +170,7 @@
         }
     };
 
+    // Valida una venta con la snapshot local y la agrega a la cola de ventas offline.
     OfflineManager.prototype.queueSale = async function (sale) {
         await this.dbReady;
         if (global.OFFLINE_POS_BOOTSTRAP) {
@@ -215,6 +222,7 @@
         return entry.uuid;
     };
 
+    // Envia ventas pendientes al endpoint del POS y registra confirmaciones o errores.
     OfflineManager.prototype.syncSalesPending = async function () {
         var sales = await this.db.pending_sales.where('status').equals('pending').sortBy('createdAt');
         var batch = sales.filter(function (sale) { return sale.attempts < 3; }).slice(0, 20);
@@ -274,6 +282,7 @@
         }
     };
 
+    // Registra un fallo para cada venta del lote y conserva en cola las que pueden reintentarse.
     OfflineManager.prototype.recordSalesFailure = async function (batch, message, retryable) {
         var retryBatch = [];
         for (var index = 0; index < batch.length; index++) {
@@ -294,12 +303,14 @@
         return retryBatch;
     };
 
+    // Restablece una venta fallida y vuelve a intentar sincronizarla si hay conexion.
     OfflineManager.prototype.retrySale = async function (id) {
         await this.db.pending_sales.update(id, { status: 'pending', attempts: 0, lastError: '' });
         this.dispatchQueueChanged();
         if (navigator.onLine && config.canSyncSales) return this.syncPending();
     };
 
+    // Actualiza intentos y errores de un lote de operaciones CRUD que no pudo sincronizarse.
     OfflineManager.prototype.recordBatchFailure = async function (batch, message, retryable) {
         var nextBatch = [];
         for (var index = 0; index < batch.length; index++) {
@@ -316,6 +327,7 @@
         return nextBatch;
     };
 
+    // Solicita al navegador una sincronizacion en segundo plano si Background Sync esta disponible.
     OfflineManager.prototype.requestBackgroundSync = async function () {
         if (!this.serviceWorkerRegistration || !('SyncManager' in global)) return;
         try {
@@ -331,28 +343,33 @@
         }
     };
 
+    // Reabre una operacion CRUD fallida y solicita su sincronizacion.
     OfflineManager.prototype.retry = async function (id) {
         await this.db.pending_operations.update(id, { status: 'pending', attempts: 0, lastError: '' });
         this.dispatchQueueChanged();
         if (navigator.onLine) return this.syncPending();
     };
 
+    // Elimina una operacion CRUD de la cola local.
     OfflineManager.prototype.remove = async function (id) {
         await this.db.pending_operations.delete(id);
         this.dispatchQueueChanged();
     };
 
+    // Guarda un valor identificado por clave en el almacen cached_data de IndexedDB.
     OfflineManager.prototype.cacheData = async function (key, value) {
         await this.dbReady;
         await this.db.cached_data.put({ key: String(key), value: value, updatedAt: Date.now() });
     };
 
+    // Recupera de IndexedDB el valor asociado a una clave o devuelve null si no existe.
     OfflineManager.prototype.getCachedData = async function (key) {
         await this.dbReady;
         var record = await this.db.cached_data.get(String(key));
         return record ? record.value : null;
     };
 
+    // Limita a 100 registros el historial local de operaciones y ventas ya sincronizadas.
     OfflineManager.prototype.pruneSynced = async function () {
         var completed = await this.db.pending_operations.where('status').equals('synced').sortBy('syncedAt');
         if (completed.length > 100) {
@@ -364,6 +381,7 @@
         }
     };
 
+    // Refleja en la pantalla si el POS esta conectado, desconectado o sincronizando.
     OfflineManager.prototype.updateConnection = function (syncing) {
         var badge = document.getElementById('connectionBadge');
         var label = document.getElementById('connectionText');
@@ -377,6 +395,7 @@
         if (confirmButton) confirmButton.textContent = state === 'offline' ? 'Guardar venta provisional' : 'Confirmar venta';
     };
 
+    // Muestra el resultado de la preparacion offline y marca visualmente los errores.
     OfflineManager.prototype.setPreparationStatus = function (message, failed) {
         var target = document.getElementById('offlinePreparationStatus');
         if (!target) return;
@@ -384,10 +403,12 @@
         target.classList.toggle('is-error', Boolean(failed));
     };
 
+    // Notifica a la interfaz que una cola local cambio y debe volver a mostrarse.
     OfflineManager.prototype.dispatchQueueChanged = function () {
         global.dispatchEvent(new CustomEvent('offline-queue-changed'));
     };
 
+    // Presenta un error del modulo en el elemento destinado a mensajes de error.
     OfflineManager.prototype.reportError = function (error) {
         var target = document.getElementById('moduleError');
         if (!target) return;

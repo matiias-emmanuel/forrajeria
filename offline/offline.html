@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cola local | Forrajería los Primos</title>
 <link rel="stylesheet" href="../styles/offline.css">
+<!-- Configuracion minima para consultar la cola local sin una sesion de escritura habilitada. -->
 <script>window.OFFLINE_CONFIG = { syncUrl: 'acciones/sync.php', queueUrl: 'acciones/queue.php', serviceWorkerUrl: '../sw.js', serviceWorkerScope: '../', csrf: '', canSync: false };</script>
 <script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
 <script defer src="js/offline-manager.js"></script>
@@ -21,6 +22,7 @@
         <div class="summary-item"><span class="summary-label">Con error</span><strong id="failedCount">0</strong></div>
         <button id="syncNow" class="sync-button" type="button" disabled>Sincronizar ahora</button>
     </section>
+    <!-- Estas secciones las completa queue-ui.js con IndexedDB y el historial del servidor. -->
     <div id="offlineNotice" class="offline-notice">Sin conexión. Las operaciones siguen guardadas en este dispositivo.</div>
     <p id="moduleError" class="module-error" role="alert" hidden></p>
     <section class="content-section"><div class="section-heading"><div><p class="eyebrow">Este dispositivo</p><h2>Cola de operaciones</h2></div></div><div id="queueList" class="queue-list"><p class="empty-state">Cargando cola local…</p></div></section>

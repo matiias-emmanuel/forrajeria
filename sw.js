@@ -18,12 +18,14 @@ var PRECACHE_URLS = [
 var POS_URL = new URL('local/controlador_local.php', APP_BASE);
 var POS_CACHE_URL = new URL('local/controlador_local.php?sec=ventas', APP_BASE);
 
+// Instala los recursos esenciales en cache y activa el nuevo Service Worker.
 self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
         return cache.addAll(PRECACHE_URLS);
     }).then(function () { return self.skipWaiting(); }));
 });
 
+// Elimina caches antiguas del proyecto y toma control de las paginas abiertas.
 self.addEventListener('activate', function (event) {
     event.waitUntil(caches.keys().then(function (keys) {
         return Promise.all(keys.filter(function (key) {
@@ -32,6 +34,7 @@ self.addEventListener('activate', function (event) {
     }).then(function () { return self.clients.claim(); }));
 });
 
+// Sirve la pagina del POS desde cache si falla la red y cachea recursos estaticos.
 self.addEventListener('fetch', function (event) {
     if (event.request.method !== 'GET') return;
     var requestUrl = new URL(event.request.url);
@@ -45,6 +48,7 @@ self.addEventListener('fetch', function (event) {
         (!requestUrl.searchParams.has('sec') || requestUrl.searchParams.get('sec') === 'ventas');
 
     if (isPosNavigation) {
+        // Busca una copia guardada del POS y usa la respuesta de error como ultimo recurso.
         function cachedPosPage(fallback) {
             return caches.open(CACHE_NAME).then(function (cache) {
                 return cache.match(event.request).then(function (page) {
@@ -74,10 +78,12 @@ self.addEventListener('fetch', function (event) {
     }));
 });
 
+// Procesa las colas locales cuando el navegador dispara Background Sync.
 self.addEventListener('sync', function (event) {
     if (event.tag === 'offline-operations') event.waitUntil(syncFromDatabase());
 });
 
+// Abre OfflineDB y crea los almacenes e indices necesarios si la base es nueva.
 function openOfflineDatabase() {
     return new Promise(function (resolve, reject) {
         var request = indexedDB.open(DB_NAME);
@@ -109,6 +115,7 @@ function openOfflineDatabase() {
     });
 }
 
+// Lee las colas, el token CSRF y el permiso de ventas en una transaccion de solo lectura.
 function readQueuedOperations(database) {
     return new Promise(function (resolve, reject) {
         var stores = ['pending_operations', 'cached_data'];
@@ -131,6 +138,7 @@ function readQueuedOperations(database) {
     });
 }
 
+// Actualiza el estado de operaciones CRUD segun la respuesta del servidor en segundo plano.
 function markBackgroundResults(database, operations, results) {
     return new Promise(function (resolve, reject) {
         var transaction = database.transaction('pending_operations', 'readwrite');
@@ -161,6 +169,7 @@ function markBackgroundResults(database, operations, results) {
     });
 }
 
+// Actualiza en IndexedDB el resultado de sincronizacion de cada venta enviada en segundo plano.
 function markBackgroundSalesResults(database, sales, results) {
     return new Promise(function (resolve, reject) {
         var transaction = database.transaction('pending_sales', 'readwrite');
@@ -187,6 +196,7 @@ function markBackgroundSalesResults(database, sales, results) {
     });
 }
 
+// Envia al servidor las operaciones y ventas pendientes, y guarda sus resultados localmente.
 async function syncFromDatabase() {
     var database = await openOfflineDatabase();
     try {

@@ -9,6 +9,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
+// Devuelve una respuesta JSON con el estado HTTP indicado y termina la solicitud.
 function syncResponse(int $status, array $body): void
 {
     http_response_code($status);
@@ -58,7 +59,7 @@ if (!$connection) {
 $results = [];
 $userId = (int)$_SESSION['id_usuario'];
 
-// CAMBIO: aceptar la FK nueva y traducir colas antiguas por símbolo de unidad.
+// Resuelve el ID de unidad desde la clave actual o desde el nombre/simbolo guardado por versiones anteriores.
 function syncUnitId(mysqli $connection, array $data): int
 {
     if (array_key_exists('id_unidad', $data)) {

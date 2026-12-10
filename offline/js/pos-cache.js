@@ -1,3 +1,4 @@
+// Inicializa el soporte offline del POS y conecta sus datos, eventos y elementos de interfaz.
 (function () {
     'use strict';
 
@@ -6,6 +7,7 @@
     var cacheName = 'forrajeria-offline-v5';
     var snapshotError = '';
 
+    // Muestra un mensaje de preparación o sincronización, y oculta el aviso si está vacío.
     function showStatus(message) {
         var target = document.getElementById('offlinePosStatus');
         if (!target) return;
@@ -13,6 +15,7 @@
         target.hidden = !message;
     }
 
+    // Formatea un importe con el formato monetario usado en Argentina.
     function formatMoney(value) {
         return '$ ' + Number(value).toLocaleString('es-AR', {
             minimumFractionDigits: 2,
@@ -20,6 +23,7 @@
         });
     }
 
+    // Calcula el total de un pago aplicando sus descuentos y recargos porcentuales.
     function paymentTotal(payment) {
         var base = Number(payment.base) || 0;
         var surcharge = Math.max(0, Number(payment.recargo_porcentaje) || 0);
@@ -27,6 +31,7 @@
         return Math.round((base - base * discount / 100 + base * surcharge / 100) * 100) / 100;
     }
 
+    // Describe el recargo o descuento aplicado a un pago y su diferencia en dinero.
     function rateDescription(payment, total) {
         var surcharge = Math.max(0, Number(payment.recargo_porcentaje) || 0);
         var discount = Math.max(0, Number(payment.descuento_porcentaje) || 0);
@@ -42,6 +47,7 @@
         return 'Sin recargo ni descuento';
     }
 
+    // Aplica los datos de una snapshot a las variables globales y actualiza la interfaz del POS.
     function setSnapshot(snapshot) {
         window.OFFLINE_POS_BOOTSTRAP = snapshot;
         window.OFFLINE_CONFIG.csrf = snapshot.csrf;
@@ -60,6 +66,7 @@
         if (typeof window.renderCarrito === 'function') window.renderCarrito();
     }
 
+    // Obtiene del servidor la snapshot más reciente, la aplica y guarda una copia local.
     async function refreshLivePosSnapshot() {
         if (!navigator.onLine || !window.OFFLINE_CONFIG.posDataUrl) return;
         try {
@@ -85,6 +92,7 @@
         await updateQueueStatus();
     }
 
+    // Guarda una copia HTML de la pantalla de ventas en Cache Storage para abrirla offline.
     async function cacheCurrentPosPage() {
         if (!navigator.onLine || !('caches' in window)) return;
         var url = new URL(window.location.pathname, window.location.origin);
@@ -96,6 +104,7 @@
         await cache.put(url.toString(), response);
     }
 
+    // Actualiza el stock reservado y muestra las ventas offline pendientes o con errores.
     async function updateQueueStatus() {
         var sales = await manager.db.pending_sales.toArray();
         var pendingSales = sales.filter(function (sale) { return sale.status === 'pending'; });
@@ -220,9 +229,11 @@
         });
     }
 
+    // Crea el gestor offline y prepara la pantalla usando datos locales o del servidor.
     try {
         manager = new window.OfflineManager();
         window.offlineSalesManager = manager;
+        // Cuando IndexedDB esté lista, carga la snapshot adecuada y actualiza el POS y la cola.
         manager.dbReady.then(async function () {
             var bootstrap = window.OFFLINE_POS_BOOTSTRAP;
             var cached = await manager.getCachedData('pos_snapshot');
@@ -245,6 +256,7 @@
             await updateQueueStatus();
             if (navigator.onLine) await refreshLivePosSnapshot();
             manager.syncPending().catch(manager.reportError.bind(manager));
+        // Informa errores de preparación y evita confirmar ventas offline sin datos guardados.
         }).catch(function (error) {
             manager.setPreparationStatus('No se pudieron guardar los datos para trabajar sin conexión: ' + error.message, true);
             manager.reportError(error);
@@ -254,6 +266,7 @@
             }
         });
 
+        // Cuando el Service Worker esté listo, guarda la página actual para uso sin conexión.
         manager.serviceWorkerReady.then(async function () {
             if (document.readyState === 'loading') {
                 await new Promise(function (resolve) {
@@ -262,23 +275,28 @@
             }
             await cacheCurrentPosPage();
             manager.setPreparationStatus('POS y datos guardados automáticamente para trabajar sin conexión.');
+        // Comunica si no se pudo guardar la pantalla del POS en la caché.
         }).catch(function (error) {
             manager.setPreparationStatus('No se pudo guardar la pantalla del POS para uso sin conexión: ' + error.message, true);
         });
 
+        // Refresca la lista de ventas cuando el gestor notifica cambios en las colas offline.
         window.addEventListener('offline-queue-changed', function () {
             window.clearTimeout(statusTimer);
             statusTimer = window.setTimeout(function () {
                 updateQueueStatus().catch(manager.reportError.bind(manager));
             }, 100);
         });
+        // Al recuperar internet, actualiza el estado de conexión y los datos del POS.
         window.addEventListener('online', function () {
             manager.updateConnection();
             refreshLivePosSnapshot().catch(manager.reportError.bind(manager));
         });
+        // Actualiza el indicador de conectividad cuando se pierde la conexión.
         window.addEventListener('offline', function () {
             manager.updateConnection();
         });
+        // Avisa que las ventas solo se sincronizarán mientras el POS esté abierto.
         window.addEventListener('offline-background-sync-unavailable', function () {
             showStatus('Este navegador no admite sincronización en segundo plano. Las ventas se enviarán al recuperar internet mientras el POS esté abierto.');
         });

@@ -8,6 +8,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 session_start();
 
+// Restringe el acceso al historial de sincronizacion a sesiones autenticadas permitidas.
 if (!in_array($_SESSION['rol'] ?? '', ['ADMIN', 'LOCAL'], true)) {
     http_response_code(401);
     echo json_encode(['error' => 'Sesión no válida.']);
@@ -15,12 +16,14 @@ if (!in_array($_SESSION['rol'] ?? '', ['ADMIN', 'LOCAL'], true)) {
 }
 
 try {
+    // Abre la base de datos y responde con error si el servidor no esta disponible.
     $connection = db_try_connect();
     if (!$connection) {
         http_response_code(503);
         echo json_encode(['error' => 'Servidor de base de datos no disponible.']);
         exit;
     }
+    // Consulta los ultimos registros de sincronizacion del usuario actual.
     $statement = $connection->prepare(
         'SELECT uuid, operation_type, table_name, status, created_at, synced_at
          FROM sync_log WHERE user_id=? ORDER BY created_at DESC LIMIT 30'
@@ -33,6 +36,7 @@ try {
     echo json_encode(['history' => $history], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $connection->close();
 } catch (Throwable $exception) {
+    // Informa un error controlado sin filtrar detalles internos.
     http_response_code(503);
     echo json_encode(['error' => 'No se pudo consultar el historial de sincronización.']);
 }

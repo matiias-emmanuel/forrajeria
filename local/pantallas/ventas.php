@@ -58,6 +58,7 @@ unset($forma);
         <button class="btn-primario btn-confirmar" id="btnConfirmar" <?= $cajaAbierta ? '' : 'disabled'; ?>>Confirmar venta</button>
     </div>
 </div>
+<!-- Estos elementos los actualiza pos-cache.js para informar y mostrar ventas offline. -->
 <p id="offlinePosStatus" class="offline-pos-status" hidden role="status" aria-live="polite"></p>
 <section id="offlineSalesQueue" class="offline-sales-queue" aria-label="Ventas pendientes de sincronización" hidden></section>
 <form id="formVenta" method="POST" hidden>

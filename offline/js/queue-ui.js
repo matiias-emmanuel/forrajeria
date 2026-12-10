@@ -1,14 +1,18 @@
+// Conecta la pantalla de operaciones pendientes con OfflineManager y su historial.
 (function () {
     'use strict';
 
+    // Convierte el valor recibido a texto y reemplaza null o undefined por una cadena vacia.
     function escapeText(value) {
         return String(value == null ? '' : value);
     }
 
+    // Presenta una fecha en el formato local de Argentina.
     function formatDate(value) {
         return new Date(value).toLocaleString('es-AR');
     }
 
+    // Lee y dibuja las operaciones locales no sincronizadas, con sus estados y controles.
     function renderQueue(manager) {
         manager.db.pending_operations.toArray().then(function (operations) {
             var list = document.getElementById('queueList');
@@ -56,6 +60,7 @@
         });
     }
 
+    // Solicita al servidor el historial de sincronizacion y lo muestra en la pantalla.
     function loadHistory() {
         var target = document.getElementById('syncHistory');
         fetch(window.OFFLINE_CONFIG.queueUrl, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
@@ -75,6 +80,7 @@
             }).catch(function (error) { target.textContent = error.message; });
     }
 
+    // Inicializa el gestor y conecta botones, eventos de cola y actualizaciones de pantalla.
     document.addEventListener('DOMContentLoaded', function () {
         var manager;
         try { manager = new window.OfflineManager(); }

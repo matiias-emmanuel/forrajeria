@@ -29,6 +29,7 @@ INSERT IGNORE INTO sync_versions (entity_name, record_id, modified_at, user_id)
 SELECT 'productos', id_producto, UTC_TIMESTAMP(6), NULL FROM productos;
 
 -- Registra cambios realizados por los formularios online existentes.
+-- Omite la actualizacion automatica cuando la propia sincronizacion del modulo escribe el producto.
 CREATE TRIGGER offline_products_sync_after_insert
 AFTER INSERT ON productos
 FOR EACH ROW
