@@ -96,12 +96,21 @@ table td.num { text-align: center; }
 .pos-cart-list, .pos-payment-list { display: grid; gap: 8px; }
 .pos-cart-row, .pos-payment-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px auto auto; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--offline-line); font-size: .86rem; }
 .pos-cart-row input, .pos-payment-row input { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--offline-line); border-radius: 4px; font: inherit; }
-.pos-payment-row { grid-template-columns: minmax(0, 1fr) auto 100px auto; }
+.pos-payment-row { grid-template-columns: minmax(0, 1fr) minmax(125px, 1fr) 100px auto; }
 .pos-payment-row select { max-width: 100px; padding: 7px; border: 1px solid var(--offline-line); border-radius: 4px; background: #fff; font: inherit; }
+.pos-installment-controls { display: grid; gap: 5px; }
+.pos-installment-controls input { max-width: 90px; }
+.pago-nota-cuotas { color: var(--offline-muted); font-size: .72rem; }
+.pos-installment-summary { color: var(--offline-green); font-size: .75rem; font-weight: 700; }
 .pos-remove, .pos-retry { padding: 7px 9px; border: 1px solid var(--offline-line); border-radius: 4px; color: var(--offline-ink); background: #fff; font: inherit; cursor: pointer; }
 .pos-payment-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.pos-payment-button { padding: 9px; border: 1px solid #9db9aa; border-radius: 4px; color: var(--offline-green); background: white; font: inherit; cursor: pointer; }
+.pos-payment-choice { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.pos-payment-button { display: grid; width: 100%; gap: 3px; padding: 9px; border: 1px solid #9db9aa; border-radius: 4px; color: var(--offline-green); background: white; font: inherit; cursor: pointer; }
+.pos-payment-button small { color: var(--offline-muted); font-size: .75rem; }
 .pos-payment-button:disabled { opacity: .5; cursor: not-allowed; }
+.pos-payment-rates { color: var(--offline-muted); font-size: .75rem; }
+.pos-payment-rates summary { cursor: pointer; }
+.pos-payment-rates-list { display: grid; gap: 2px; padding: 4px 2px; }
 .pos-totals { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--offline-line); }
 .pos-totals > div { display: flex; justify-content: space-between; gap: 10px; }
 .pos-grand-total { font-size: 1.12rem; }
@@ -124,6 +133,6 @@ table td.num { text-align: center; }
 @media (max-width: 520px) {
     .pos-cart-row { grid-template-columns: minmax(0, 1fr) 68px auto; }
     .pos-cart-row strong { grid-column: 1 / -1; }
-    .pos-payment-row { grid-template-columns: minmax(0, 1fr) auto 82px auto; }
+    .pos-payment-row { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) 82px auto; }
     .pos-payment-buttons { grid-template-columns: 1fr; }
 }

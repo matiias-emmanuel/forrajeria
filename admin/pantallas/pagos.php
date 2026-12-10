@@ -1,48 +1,64 @@
 <?php
-$formas = run($conn, "SELECT fp.*,
-    COALESCE((SELECT GROUP_CONCAT(fpc.cantidad_cuotas ORDER BY fpc.cantidad_cuotas)
-        FROM formas_pago_cuotas fpc WHERE fpc.id_forma_pago=fp.id_forma_pago), '') AS cuotas_configuradas
-    FROM formas_pago fp ORDER BY fp.id_forma_pago")->fetch_all(MYSQLI_ASSOC);
+$formas = run($conn, 'SELECT * FROM formas_pago ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
+$planesPorForma = [];
+$planesConfigurados = run($conn, 'SELECT id_forma_pago, cantidad_cuotas, recargo, descuento
+    FROM formas_pago_cuotas ORDER BY id_forma_pago, cantidad_cuotas')->fetch_all(MYSQLI_ASSOC);
+foreach ($planesConfigurados as $plan) {
+    $planesPorForma[(int)$plan['id_forma_pago']][] = [
+        'cantidad_cuotas' => (int)$plan['cantidad_cuotas'],
+        'recargo' => (float)$plan['recargo'],
+        'descuento' => (float)$plan['descuento'],
+    ];
+}
 foreach ($formas as &$forma) {
-    $forma['cuotas'] = $forma['cuotas_configuradas'] === ''
-        ? [] : array_map('intval', explode(',', $forma['cuotas_configuradas']));
-    unset($forma['cuotas_configuradas']);
+    $forma['planes'] = $planesPorForma[(int)$forma['id_forma_pago']] ?? [];
 }
 unset($forma);
 $formasParaValidar = array_map(function ($forma) {
     return ['id' => (int)$forma['id_forma_pago'], 'nombre' => $forma['nombre']];
 }, $formas);
+
+function resumenPlanesPago(array $planes): string
+{
+    $resumen = [];
+    foreach ($planes as $plan) {
+        $etiqueta = (int)$plan['cantidad_cuotas'] === 1
+            ? '1 pago' : (int)$plan['cantidad_cuotas'] . ' cuotas';
+        if ((float)$plan['recargo'] > 0) $etiqueta .= ' (+' . number_format((float)$plan['recargo'], 2) . '%)';
+        elseif ((float)$plan['descuento'] > 0) $etiqueta .= ' (-' . number_format((float)$plan['descuento'], 2) . '%)';
+        $resumen[] = $etiqueta;
+    }
+    return implode(' · ', $resumen);
+}
 ?>
 <div class="panel">
-
-    <form method="POST" class="toolbar toolbar-fin" onsubmit="return validarNuevaFormaPago(this)">
+    <form method="POST" class="forma-pago-editor" onsubmit="return validarNuevaFormaPago(this)">
         <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
         <input type="hidden" name="accion" value="nueva_forma_pago">
-        <div class="campo-pago-form-field campo-pago-form-nombre"><label for="nuevaFormaPago">Nueva forma de pago</label>
-            <input type="text" class="campo-pago-nombre" id="nuevaFormaPago" name="nombre" placeholder="Ej: Transferencia" maxlength="50" required oninput="limpiarNombreFormaPago(this)">
+        <div class="forma-pago-editor-cabecera">
+            <div class="campo-pago-form-field campo-pago-form-nombre">
+                <label for="nuevaFormaPago">Nueva forma de pago</label>
+                <input type="text" class="campo-pago-nombre" id="nuevaFormaPago" name="nombre" placeholder="Ej: Transferencia" maxlength="50" required oninput="limpiarNombreFormaPago(this)">
+            </div>
+            <div class="agregar-plan">
+                <label for="nuevoPlanCantidad">Agregar plan</label>
+                <input type="number" id="nuevoPlanCantidad" min="2" max="24" step="1" value="3" aria-label="Cantidad de cuotas del nuevo plan">
+                <button type="button" class="btn-mini" onclick="agregarPlanDesdeCampo('planesNuevo', 'nuevoPlanCantidad')">Agregar cuotas</button>
+            </div>
+            <button type="submit" class="btn-primario auto">Agregar forma de pago</button>
         </div>
-        <div class="campo-pago-form-field campo-pago-form-recargo"><label for="nuevoRecargo">Recargo %</label>
-            <input type="number" class="campo-pago-porcentaje recargo" id="nuevoRecargo" step="0.01" min="0" max="100" name="recargo" value="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
-        </div>
-        <div class="campo-pago-form-field campo-pago-form-descuento"><label for="nuevoDescuento">Descuento %</label>
-            <input type="number" class="campo-pago-porcentaje descuento" id="nuevoDescuento" step="0.01" min="0" max="100" name="descuento" value="0" oninput="actualizarExclusionPorcentajes('nuevo', this)">
-        </div>
-        <fieldset class="campo-pago-cuotas"><legend>Cuotas disponibles</legend>
-            <?php foreach ([3, 6, 9, 12] as $cantidad): ?>
-                <label><input type="checkbox" name="cuotas[]" value="<?= $cantidad; ?>"> <?= $cantidad; ?></label>
-            <?php endforeach; ?>
-        </fieldset>
-        <button class="btn-primario auto">Agregar forma de pago</button>
+        <p class="nota">Configurá tasas por cantidad. Los planes no cargados se podrán registrar en el POS sin recargo ni descuento.</p>
+        <div class="planes-configurados" id="planesNuevo"></div>
     </form>
-    <table class="tabla"><thead><tr><th>Medio de pago</th><th>Cuotas</th><th>Recargo %</th><th>Descuento %</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+
+    <table class="tabla"><thead><tr><th>Medio de pago</th><th>Planes y tasas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($formas as $f): ?>
         <tr>
             <td><strong><?= h($f['nombre']); ?></strong></td>
-            <td><?= $f['cuotas'] ? '1, ' . h(implode(', ', $f['cuotas'])) : '1'; ?></td>
-            <td class="num"><?= h($f['comision_añadida']); ?></td>
-            <td class="num"><?= h($f['descuento']); ?></td><td><?= $f['activa'] ? 'Activa' : 'Inactiva'; ?></td>
+            <td><?= h(resumenPlanesPago($f['planes'])); ?></td>
+            <td><?= $f['activa'] ? 'Activa' : 'Inactiva'; ?></td>
             <td>
-                <button class="btn-mini" onclick='abrirFormaPago(<?= json_encode($f, JSON_HEX_APOS | JSON_HEX_QUOT); ?>)'>Editar</button>
+                <button type="button" class="btn-mini" onclick='abrirFormaPago(<?= json_encode($f, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>)'>Editar</button>
                 <form method="POST" class="form-inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
                     <input type="hidden" name="accion" value="toggle_forma_pago"><input type="hidden" name="id" value="<?= $f['id_forma_pago']; ?>">
                     <button class="btn-mini gris"><?= $f['activa'] ? 'Desactivar' : 'Activar'; ?></button>
@@ -53,23 +69,24 @@ $formasParaValidar = array_map(function ($forma) {
     </tbody></table>
 </div>
 <div class="modal-overlay" id="modalFormaPago" hidden>
-    <div class="modal">
+    <div class="modal modal-forma-pago">
         <h3>Editar forma de pago: <span id="fpNombre"></span></h3>
         <form method="POST" onsubmit="return validarEdicionFormaPago(this)">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="guardar_forma_pago">
             <input type="hidden" name="id" id="fpId">
-            <div class="form-grid">
-                <div class="campo-mini full"><label for="fpNombreInput">Nombre</label><input type="text" name="nombre" id="fpNombreInput" maxlength="50" required oninput="limpiarNombreFormaPago(this)"></div>
-                <div class="campo-mini"><label>Recargo % (comisión añadida)</label><input type="number" step="0.01" min="0" max="100" name="recargo" id="fpRecargo" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
-                <div class="campo-mini"><label>Descuento %</label><input type="number" step="0.01" min="0" max="100" name="descuento" id="fpDescuento" oninput="actualizarExclusionPorcentajes('editar', this)"></div>
-                <fieldset class="campo-pago-cuotas full"><legend>Cuotas disponibles</legend>
-                    <?php foreach ([3, 6, 9, 12] as $cantidad): ?>
-                        <label><input type="checkbox" name="cuotas[]" value="<?= $cantidad; ?>"> <?= $cantidad; ?></label>
-                    <?php endforeach; ?>
-                </fieldset>
+            <div class="modal-forma-pago-contenido">
+                <div class="form-grid">
+                    <div class="campo-mini full"><label for="fpNombreInput">Nombre</label><input type="text" name="nombre" id="fpNombreInput" maxlength="50" required oninput="limpiarNombreFormaPago(this)"></div>
+                    <div class="agregar-plan full">
+                        <label for="editarPlanCantidad">Agregar plan (1 a 24 cuotas)</label>
+                        <input type="number" id="editarPlanCantidad" min="2" max="24" step="1" value="3">
+                        <button type="button" class="btn-mini" onclick="agregarPlanDesdeCampo('planesEditar', 'editarPlanCantidad')">Agregar cuotas</button>
+                    </div>
+                    <div class="planes-configurados full" id="planesEditar"></div>
+                </div>
+                <p class="nota">Las cuotas siguen siendo informativas: el cobro se registra una sola vez y la financiación la gestiona el banco. Un plan no configurado se registra al 0%.</p>
             </div>
-            <p class="nota">Las cuotas son solo informativas. El cobro se registra una sola vez; la financiación la gestiona el banco.</p>
             <div class="modal-botones">
                 <button type="button" class="btn-secundario" onclick="document.getElementById('modalFormaPago').hidden=true">Cancelar</button>
                 <button class="btn-primario">Guardar</button>
@@ -112,27 +129,95 @@ function validarNombreFormaPago(input, idActual) {
     return true;
 }
 
+function agregarFilaPlan(container, cantidad, recargo, descuento) {
+    if (container.querySelector('[data-cantidad="' + cantidad + '"]')) return false;
+    const fila = document.createElement('div');
+    fila.className = 'plan-cuota-fila';
+    fila.dataset.cantidad = cantidad;
+    const etiqueta = document.createElement('strong');
+    etiqueta.textContent = cantidad === 1 ? '1 pago' : cantidad + ' cuotas';
+    fila.appendChild(etiqueta);
+    [['recargo', 'Recargo %', recargo], ['descuento', 'Descuento %', descuento]].forEach(function (campo) {
+        const envoltorio = document.createElement('label');
+        envoltorio.textContent = campo[1];
+        const entrada = document.createElement('input');
+        entrada.type = 'number';
+        entrada.name = 'planes[' + cantidad + '][' + campo[0] + ']';
+        entrada.min = '0';
+        entrada.max = '100';
+        entrada.step = '0.01';
+        entrada.value = Number(campo[2] || 0).toFixed(2);
+        entrada.required = true;
+        entrada.addEventListener('input', function () {
+            if (Number(entrada.value) > 0) {
+                fila.querySelector('[name="planes[' + cantidad + ']['
+                    + (campo[0] === 'recargo' ? 'descuento' : 'recargo') + ']"]').value = '0.00';
+            }
+        });
+        envoltorio.appendChild(entrada);
+        fila.appendChild(envoltorio);
+    });
+    if (cantidad !== 1) {
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'btn-mini gris';
+        quitar.textContent = 'Quitar';
+        quitar.setAttribute('aria-label', 'Quitar plan de ' + cantidad + ' cuotas');
+        quitar.addEventListener('click', function () { fila.remove(); });
+        fila.appendChild(quitar);
+    }
+    container.appendChild(fila);
+    return true;
+}
+
+function agregarPlanDesdeCampo(containerId, inputId) {
+    const entrada = document.getElementById(inputId);
+    const cantidad = Number(entrada.value);
+    entrada.setCustomValidity(Number.isInteger(cantidad) && cantidad >= 2 && cantidad <= 24
+        ? '' : 'Ingresá una cantidad de cuotas entre 2 y 24.');
+    if (!entrada.checkValidity()) {
+        entrada.reportValidity();
+        return;
+    }
+    if (!agregarFilaPlan(document.getElementById(containerId), cantidad, 0, 0)) {
+        entrada.setCustomValidity('Ese plan ya está agregado.');
+        entrada.reportValidity();
+        return;
+    }
+    entrada.value = '';
+}
+
+function planesValidos(form) {
+    const planes = form.querySelectorAll('.plan-cuota-fila');
+    if (!Array.from(planes).some(function (fila) { return Number(fila.dataset.cantidad) === 1; })) {
+        window.alert('Debe estar configurado el plan de 1 pago.');
+        return false;
+    }
+    return true;
+}
+
 function validarNuevaFormaPago(form) {
-    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), 0);
+    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), 0) && planesValidos(form);
 }
 
 function validarEdicionFormaPago(form) {
-    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), Number(form.querySelector('[name="id"]').value));
+    return validarNombreFormaPago(form.querySelector('[name="nombre"]'), Number(form.querySelector('[name="id"]').value))
+        && planesValidos(form);
 }
 
-function actualizarExclusionPorcentajes(prefijo, editado = null) {
-    const recargo = document.getElementById(prefijo === 'nuevo' ? 'nuevoRecargo' : 'fpRecargo');
-    const descuento = document.getElementById(prefijo === 'nuevo' ? 'nuevoDescuento' : 'fpDescuento');
-
-    if (editado && Number(editado.value) > 0) {
-        (editado === recargo ? descuento : recargo).value = '';
-    }
-
-    const hayRecargo = Number(recargo.value) > 0;
-    const hayDescuento = Number(descuento.value) > 0;
-    recargo.disabled = hayDescuento && !hayRecargo;
-    descuento.disabled = hayRecargo && !hayDescuento;
+function abrirFormaPago(forma) {
+    document.getElementById('fpNombre').textContent = forma.nombre;
+    document.getElementById('fpNombreInput').value = forma.nombre;
+    document.getElementById('fpNombreInput').setCustomValidity('');
+    document.getElementById('fpId').value = forma.id_forma_pago;
+    const container = document.getElementById('planesEditar');
+    container.replaceChildren();
+    forma.planes.forEach(function (plan) {
+        agregarFilaPlan(container, Number(plan.cantidad_cuotas), plan.recargo, plan.descuento);
+    });
+    if (!container.querySelector('[data-cantidad="1"]')) agregarFilaPlan(container, 1, 0, 0);
+    document.getElementById('modalFormaPago').hidden = false;
 }
 
-actualizarExclusionPorcentajes('nuevo');
+agregarFilaPlan(document.getElementById('planesNuevo'), 1, 0, 0);
 </script>

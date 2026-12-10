@@ -88,12 +88,22 @@ main{padding:1.5rem;flex:1}
 .fp-btn{border:2px solid var(--amarillo-borde);background:#FFFBEB;border-radius:10px;padding:.55rem .4rem;cursor:pointer;font-size:.78rem;font-weight:600;color:var(--texto)}
 .fp-btn small{display:block;font-weight:400;color:var(--texto-suave);font-size:.68rem}
 .fp-btn:disabled{opacity:.45;cursor:not-allowed}
-.pago-item{display:flex;align-items:center;gap:.5rem;padding:.4rem 0;font-size:.82rem;border-bottom:1px solid var(--amarillo-suave)}
+.fp-opcion{min-width:0}
+.fp-btn{width:100%}
+.fp-tasas{padding:0 .35rem;color:var(--texto-suave);font-size:.68rem}
+.fp-tasas summary{cursor:pointer}
+.fp-tasas-list{display:grid;gap:.12rem;padding:.25rem 0}
+.fp-tasas-list span{font-size:.67rem}
+.pago-item{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.4rem 0;font-size:.82rem;border-bottom:1px solid var(--amarillo-suave)}
 .pago-nombre{flex:1;font-weight:600}
 .pago-item input{width:95px;padding:.35rem .4rem;border:1.5px solid var(--amarillo-borde);border-radius:8px}
 .pago-cuotas{display:flex;align-items:center;gap:.25rem;font-size:.75rem;color:var(--texto-suave)}
-.pago-cuotas select{padding:.3rem;border:1.5px solid var(--amarillo-borde);border-radius:8px;background:#fff;color:var(--texto)}
+.pago-cuotas select,.pago-cuotas input{max-width:115px;padding:.3rem;border:1.5px solid var(--amarillo-borde);border-radius:8px;background:#fff;color:var(--texto)}
+.pago-cuotas input{width:64px}
+.pago-nota-cuotas{font-size:.68rem;color:var(--texto-suave)}
+.pago-item .pago-nota-cuotas{flex-basis:100%}
 .pago-final{width:95px;text-align:right;font-weight:700;color:var(--naranja-oscuro)}
+.pago-final small{display:block;font-size:.67rem;font-weight:400;color:var(--texto-suave)}
 .pago-resumen{display:flex;justify-content:space-between;font-size:.8rem;color:var(--texto-suave);margin-top:.4rem}
 .pago-resumen strong{color:var(--texto)}
 #pRestante.ok{color:var(--verde)!important}

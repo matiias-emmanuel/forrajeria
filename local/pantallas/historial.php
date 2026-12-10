@@ -58,7 +58,7 @@ if ($ventas) {
         }
     }
     $pagos = run($conn, "SELECT vp.id_venta, fp.nombre AS nombre_forma, vp.monto AS monto_final,
-            vp.cantidad_cuotas
+            vp.monto_base, vp.cantidad_cuotas, vp.recargo_porcentaje, vp.descuento_porcentaje
         FROM venta_pagos vp JOIN ventas v ON v.id_venta=vp.id_venta
         JOIN formas_pago fp ON fp.id_forma_pago=vp.id_forma_pago
         WHERE $ventasWhere ORDER BY vp.id_venta, vp.id_forma_pago", $ventasTypes, $ventasParams)->fetch_all(MYSQLI_ASSOC);
@@ -125,6 +125,8 @@ if ($cajaConsultada > 0) {
                     <?php endforeach; ?></div><?php else: ?><span class="texto-suave">Detalle no disponible</span><?php endif; ?></td>
                     <td><?php if ($venta['pagos']): foreach ($venta['pagos'] as $pago): ?>
                         <span class="pago-linea"><?= h($pago['nombre_forma']); ?><?= (int)$pago['cantidad_cuotas'] > 1 ? ' · ' . (int)$pago['cantidad_cuotas'] . ' cuotas' : ''; ?>
+                            <?php if ((float)$pago['recargo_porcentaje'] > 0): ?><small>Base <?= fmon($pago['monto_base']); ?> · recargo <?= h($pago['recargo_porcentaje']); ?>%</small>
+                            <?php elseif ((float)$pago['descuento_porcentaje'] > 0): ?><small>Base <?= fmon($pago['monto_base']); ?> · descuento <?= h($pago['descuento_porcentaje']); ?>%</small><?php endif; ?>
                             <strong><?= fmon($pago['monto_final']); ?></strong></span>
                     <?php endforeach; else: ?>
                         <small class="texto-suave">Sin desglose de pago registrado para esta venta.</small>

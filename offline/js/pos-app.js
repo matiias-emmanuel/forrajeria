@@ -111,6 +111,39 @@
         return payments.reduce(function (sum, payment) { return sum + payment.base; }, 0);
     }
 
+    function plansFor(method) {
+        if (Array.isArray(method.planes)) return method.planes;
+        return [{ cantidad_cuotas: 1, recargo: Number(method.comision_añadida) || 0, descuento: Number(method.descuento) || 0 }]
+            .concat((method.cuotas || []).map(function (count) {
+                return {
+                    cantidad_cuotas: Number(count),
+                    recargo: Number(method.comision_añadida) || 0,
+                    descuento: Number(method.descuento) || 0
+                };
+            }));
+    }
+
+    function rateFor(method, count) {
+        return plansFor(method).find(function (plan) {
+            return Number(plan.cantidad_cuotas) === Number(count);
+        }) || { recargo: 0, descuento: 0 };
+    }
+
+    function rateLabel(rate) {
+        var surcharge = Number(rate.recargo) || 0;
+        var discount = Number(rate.descuento) || 0;
+        var format = function (value) {
+            return Number(value).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+        };
+        if (surcharge > 0) return '+' + format(surcharge) + '% recargo';
+        if (discount > 0) return '-' + format(discount) + '% descuento';
+        return '0%';
+    }
+
+    function installmentLabel(count) {
+        return Number(count) === 1 ? '1 pago' : Number(count) + ' cuotas';
+    }
+
     function totals() {
         var sub = subtotal();
         var discount = 0;
@@ -119,8 +152,9 @@
             var method = snapshot.paymentMethods.find(function (item) {
                 return Number(item.id_forma_pago) === Number(payment.id);
             });
-            discount += payment.base * Number(method.descuento) / 100;
-            commission += payment.base * Number(method.comision_añadida) / 100;
+            var rate = rateFor(method, payment.cantidad_cuotas);
+            discount += payment.base * Number(rate.descuento) / 100;
+            commission += payment.base * Number(rate.recargo) / 100;
         });
         return {
             subtotal: sub,
@@ -191,15 +225,20 @@
         var target = byId('paymentButtons');
         target.replaceChildren();
         snapshot.paymentMethods.forEach(function (method) {
+            var choice = document.createElement('div');
+            choice.className = 'pos-payment-choice';
             var button = document.createElement('button');
             button.type = 'button';
             button.className = 'pos-payment-button';
             button.disabled = !cart.length || payments.some(function (item) {
                 return Number(item.id) === Number(method.id_forma_pago);
             }) || totals().remaining <= 0.009;
-            button.textContent = method.nombre + ' · ' +
-                (Number(method.descuento) ? Number(method.descuento) + '% dto.' :
-                    (Number(method.comision_añadida) ? '+' + Number(method.comision_añadida) + '%' : 'Sin recargo'));
+            var name = document.createElement('strong');
+            name.textContent = method.nombre;
+            var planSummary = document.createElement('small');
+            planSummary.textContent = 'Planes: ' +
+                plansFor(method).map(function (plan) { return Number(plan.cantidad_cuotas); }).join(', ');
+            button.append(name, planSummary);
             button.addEventListener('click', function () {
                 payments.push({
                     id: Number(method.id_forma_pago),
@@ -208,7 +247,20 @@
                 });
                 renderCart();
             });
-            target.appendChild(button);
+            var rates = document.createElement('details');
+            rates.className = 'pos-payment-rates';
+            var summary = document.createElement('summary');
+            summary.textContent = 'Ver tasas por cuotas';
+            var rateList = document.createElement('div');
+            rateList.className = 'pos-payment-rates-list';
+            plansFor(method).forEach(function (plan) {
+                var rateItem = document.createElement('span');
+                rateItem.textContent = installmentLabel(plan.cantidad_cuotas) + ': ' + rateLabel(plan);
+                rateList.appendChild(rateItem);
+            });
+            rates.append(summary, rateList);
+            choice.append(button, rates);
+            target.appendChild(choice);
         });
     }
 
@@ -223,22 +275,77 @@
             row.className = 'pos-payment-row';
             var name = document.createElement('strong');
             name.textContent = method.nombre;
-            var installmentOptions = [1].concat(method.cuotas || []);
-            var installments = null;
-            if (installmentOptions.length > 1) {
-                installments = document.createElement('select');
-                installments.setAttribute('aria-label', 'Cuotas para ' + method.nombre);
-                installmentOptions.forEach(function (count) {
-                    var option = document.createElement('option');
-                    option.value = count;
-                    option.textContent = count + (Number(count) === 1 ? ' pago' : ' cuotas');
-                    option.selected = Number(payment.cantidad_cuotas) === Number(count);
-                    installments.appendChild(option);
-                });
-                installments.addEventListener('change', function () {
+            var plans = plansFor(method);
+            var configured = plans.some(function (plan) {
+                return Number(plan.cantidad_cuotas) === Number(payment.cantidad_cuotas);
+            });
+            var installments = document.createElement('select');
+            installments.setAttribute('aria-label', 'Cuotas para ' + method.nombre);
+            plans.forEach(function (plan) {
+                var count = Number(plan.cantidad_cuotas);
+                var option = document.createElement('option');
+                option.value = count;
+                option.textContent = count + (count === 1 ? ' pago' : ' cuotas');
+                option.selected = configured && Number(payment.cantidad_cuotas) === count;
+                installments.appendChild(option);
+            });
+            var otherOption = document.createElement('option');
+            otherOption.value = 'other';
+            otherOption.textContent = 'Otra cantidad…';
+            otherOption.selected = !configured;
+            installments.appendChild(otherOption);
+            var installmentControls = document.createElement('div');
+            installmentControls.className = 'pos-installment-controls';
+            installmentControls.appendChild(installments);
+            installments.addEventListener('change', function () {
+                if (installments.value === 'other') {
+                    var configuredCounts = plans.map(function (plan) { return Number(plan.cantidad_cuotas); });
+                    var customCount = 2;
+                    while (customCount <= 24 && configuredCounts.indexOf(customCount) !== -1) customCount++;
+                    if (customCount > 24) {
+                        notify('No hay otra cantidad disponible: el máximo es 24 cuotas.', true);
+                        renderCart();
+                        return;
+                    }
+                    payment.cantidad_cuotas = customCount;
+                } else {
                     payment.cantidad_cuotas = Number(installments.value);
+                }
+                renderCart();
+            });
+            var customInstallments = null;
+            var unconfiguredNotice = null;
+            if (!configured) {
+                customInstallments = document.createElement('input');
+                customInstallments.type = 'number';
+                customInstallments.min = '1';
+                customInstallments.max = '24';
+                customInstallments.step = '1';
+                customInstallments.value = payment.cantidad_cuotas;
+                customInstallments.setAttribute('aria-label', 'Cantidad de cuotas personalizada');
+                customInstallments.addEventListener('change', function () {
+                    var count = Number(customInstallments.value);
+                    if (!Number.isInteger(count) || count < 1 || count > 24) {
+                        notify('Ingresá una cantidad entera entre 1 y 24 cuotas.', true);
+                        renderCart();
+                        return;
+                    }
+                    payment.cantidad_cuotas = count;
+                    renderCart();
                 });
+                unconfiguredNotice = document.createElement('small');
+                unconfiguredNotice.className = 'pago-nota-cuotas';
+                unconfiguredNotice.textContent = 'Sin tasa configurada: se aplicará 0%. Confirmá el total con el cliente.';
+                installmentControls.append(customInstallments, unconfiguredNotice);
             }
+            var rate = rateFor(method, payment.cantidad_cuotas);
+            var paymentFinal = Math.round((payment.base - payment.base * Number(rate.descuento) / 100
+                + payment.base * Number(rate.recargo) / 100) * 100) / 100;
+            var installmentSummary = document.createElement('small');
+            installmentSummary.className = 'pos-installment-summary';
+            installmentSummary.textContent = rateLabel(rate) + ' aplicado · Total ' + money(paymentFinal) + ' · ' +
+                money(paymentFinal / Number(payment.cantidad_cuotas)) + ' por cuota';
+            installmentControls.appendChild(installmentSummary);
             var amount = document.createElement('input');
             amount.type = 'number';
             amount.min = '0.01';
@@ -260,9 +367,7 @@
                 payments = payments.filter(function (entry) { return entry !== payment; });
                 renderCart();
             });
-            row.append(name);
-            if (installments) row.append(installments);
-            row.append(amount, remove);
+            row.append(name, installmentControls, amount, remove);
             target.appendChild(row);
         });
     }
@@ -422,7 +527,9 @@
                     id: Number(payment.id),
                     name: method.nombre,
                     base: Number(payment.base),
-                    cantidad_cuotas: Number(payment.cantidad_cuotas)
+                    cantidad_cuotas: Number(payment.cantidad_cuotas),
+                    recargo_porcentaje: Number(rateFor(method, payment.cantidad_cuotas).recargo),
+                    descuento_porcentaje: Number(rateFor(method, payment.cantidad_cuotas).descuento)
                 };
             })
         };

@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'forrajeria-offline-v2';
+var CACHE_NAME = 'forrajeria-offline-v4';
 var PRECACHE_URLS = ['../styles/offline.css', './js/offline-manager.js', './js/queue-ui.js', './offline.html', './pos.html', './js/pos-app.js'];
 var DB_NAME = 'OfflineDB';
 

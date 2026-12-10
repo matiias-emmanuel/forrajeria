@@ -11,7 +11,9 @@ function db_connect(): mysqli
 {
     $connection = db_try_connect();
     if (!$connection) {
-        die('⚠ Error de conexión con MySQL.');
+        http_response_code(503);
+        echo '⚠ Error de conexión con MySQL.';
+        exit;
     }
     return $connection;
 }

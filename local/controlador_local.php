@@ -88,7 +88,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POS | <?= h($SUC_NOMBRE); ?> | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/local.css?v=5">
+<link rel="stylesheet" href="../styles/local.css?v=7">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">
@@ -232,37 +232,99 @@ function cambiarBase(fid, val){
 }
 function cambiarCuotas(fid, cantidad){
     var pago = pagos.find(function(x){ return x.fp === fid; });
-    if (pago) pago.cantidad_cuotas = Number(cantidad);
+    if (!pago) return;
+    if (cantidad === 'otra') {
+        var metodo = FORMAS.find(function(x){ return x.id_forma_pago === fid; });
+        var configuradas = planesDe(metodo).map(function(plan){ return Number(plan.cantidad_cuotas); });
+        var libre = 2;
+        while (libre <= 24 && configuradas.indexOf(libre) !== -1) libre++;
+        if (libre > 24) {
+            toast('No hay otra cantidad disponible: el máximo es 24 cuotas.', 'error');
+            return renderPagos();
+        }
+        pago.cantidad_cuotas = libre;
+    } else {
+        pago.cantidad_cuotas = Number(cantidad);
+    }
     renderPagos();
 }
 function quitarPago(fid){ pagos = pagos.filter(function(x){ return x.fp !== fid; }); renderPagos(); }
+function planesDe(forma){
+    if (Array.isArray(forma.planes)) return forma.planes;
+    return [{cantidad_cuotas:1, recargo:Number(forma.comision_añadida) || 0, descuento:Number(forma.descuento) || 0}]
+        .concat((forma.cuotas || []).map(function(cantidad){
+            return {cantidad_cuotas:Number(cantidad), recargo:Number(forma.comision_añadida) || 0, descuento:Number(forma.descuento) || 0};
+        }));
+}
+function tasaCuota(forma, cantidad){
+    return planesDe(forma).find(function(plan){ return Number(plan.cantidad_cuotas) === Number(cantidad); })
+        || {cantidad_cuotas:Number(cantidad), recargo:0, descuento:0};
+}
+function tasaEtiqueta(tasa){
+    var recargo = Number(tasa.recargo) || 0, descuento = Number(tasa.descuento) || 0;
+    var formato = function(valor){ return Number(valor).toLocaleString('es-AR', {maximumFractionDigits:2}); };
+    if (recargo > 0) return '+' + formato(recargo) + '% recargo';
+    if (descuento > 0) return '-' + formato(descuento) + '% descuento';
+    return '0%';
+}
+function nombrePlan(cantidad){
+    return Number(cantidad) === 1 ? '1 pago' : Number(cantidad) + ' cuotas';
+}
+function cambiarCuotaPersonalizada(fid, cantidad){
+    var valor = Number(cantidad);
+    if (!Number.isInteger(valor) || valor < 1 || valor > 24) {
+        toast('Ingresá una cantidad entera entre 1 y 24 cuotas.', 'error');
+        return renderPagos();
+    }
+    var pago = pagos.find(function(x){ return x.fp === fid; });
+    if (pago) pago.cantidad_cuotas = valor;
+    renderPagos();
+}
 function calc(){
     var sub = subtotal(), desc = 0, com = 0, porForma = {};
     pagos.forEach(function(pg){
         var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
-        var d = pg.base * f.descuento / 100, c = pg.base * f.comision_añadida / 100;
+        var tasa = tasaCuota(f, pg.cantidad_cuotas);
+        var d = pg.base * tasa.descuento / 100, c = pg.base * tasa.recargo / 100;
         desc += d; com += c; porForma[pg.fp] = pg.base - d + c;
     });
     return { sub: sub, desc: desc, com: com, total: sub - desc + com, porForma: porForma, rest: sub - pagos.reduce(function(s,p){ return s + p.base; }, 0) };
 }
 function renderPagos(){
     $('botonesPago').innerHTML = FORMAS.map(function(f){
-        var nota = f.descuento > 0 ? f.descuento + '% dto.' : (f.comision_añadida > 0 ? '+' + f.comision_añadida + '%' : 'Sin recargo');
+        var planes = planesDe(f);
+        var cantidades = planes.map(function(plan){ return Number(plan.cantidad_cuotas); });
+        var tasas = planes.map(function(plan){
+            return '<span>' + nombrePlan(plan.cantidad_cuotas) + ': ' + tasaEtiqueta(plan) + '</span>';
+        }).join('');
         var usada = pagos.some(function(p){ return p.fp === f.id_forma_pago; });
-        return '<button type="button" class="fp-btn" ' + (usada ? 'disabled' : '') + ' onclick="agregarPago(' + f.id_forma_pago + ')">' + f.nombre + '<small>' + nota + '</small></button>';
+        return '<div class="fp-opcion"><button type="button" class="fp-btn" ' + (usada ? 'disabled' : '') +
+            ' onclick="agregarPago(' + f.id_forma_pago + ')">' + f.nombre + '<small>Planes: ' + cantidades.join(', ') +
+            '</small></button><details class="fp-tasas"><summary>Ver tasas por cuotas</summary>' +
+            '<div class="fp-tasas-list">' + tasas + '</div></details></div>';
     }).join('');
     $('listaPagos').innerHTML = pagos.map(function(pg){
         var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
         var t = calc();
-        var cuotas = [1].concat(f.cuotas || []);
-        var selectorCuotas = cuotas.length > 1
-            ? '<label class="pago-cuotas">Cuotas <select aria-label="Cuotas para ' + f.nombre + '" onchange="cambiarCuotas(' + pg.fp + ', this.value)">' +
-                cuotas.map(function(cantidad){ return '<option value="' + cantidad + '"' + (Number(pg.cantidad_cuotas) === Number(cantidad) ? ' selected' : '') + '>' + cantidad + (cantidad === 1 ? ' pago' : ' cuotas') + '</option>'; }).join('') +
-                '</select></label>'
-            : '';
+        var planes = planesDe(f);
+        var configurado = planes.some(function(plan){ return Number(plan.cantidad_cuotas) === Number(pg.cantidad_cuotas); });
+        var opciones = planes.map(function(plan){
+            var cantidad = Number(plan.cantidad_cuotas);
+            return '<option value="' + cantidad + '"' + (configurado && Number(pg.cantidad_cuotas) === cantidad ? ' selected' : '') + '>' +
+                cantidad + (cantidad === 1 ? ' pago' : ' cuotas') + '</option>';
+        }).join('');
+        var selectorCuotas = '<label class="pago-cuotas">Cuotas <select aria-label="Cuotas para ' + f.nombre + '" onchange="cambiarCuotas(' + pg.fp + ', this.value)">' +
+            opciones + '<option value="otra"' + (configurado ? '' : ' selected') + '>Otra cantidad…</option></select>' +
+            (!configurado ? '<input type="number" min="1" max="24" step="1" value="' + pg.cantidad_cuotas +
+                '" aria-label="Cantidad de cuotas personalizada" onchange="cambiarCuotaPersonalizada(' + pg.fp + ', this.value)">' : '') +
+            '</label>' + (!configurado ? '<small class="pago-nota-cuotas">Sin tasa configurada: se aplicará 0%. Confirmá el total con el cliente.</small>' : '');
+        var totalPago = t.porForma[pg.fp];
+        var detalleTotal = totalPago / Number(pg.cantidad_cuotas);
+        var tasaAplicada = tasaCuota(f, pg.cantidad_cuotas);
         return '<div class="pago-item"><span class="pago-nombre">' + f.nombre + '</span>' + selectorCuotas +
             '<input type="number" step="0.01" min="0" value="' + pg.base + '" onchange="cambiarBase(' + pg.fp + ', this.value)">' +
-            '<span class="pago-final">= ' + fmon(t.porForma[pg.fp]) + '</span>' +
+            '<span class="pago-final">= ' + fmon(totalPago) + ' · ' + fmon(detalleTotal) + '/cuota<small>' +
+            tasaEtiqueta(tasaAplicada) + ' aplicado</small></span>' +
             '<button class="btn-quitar" onclick="quitarPago(' + pg.fp + ')">✕</button></div>';
     }).join('');
     var t = calc();
@@ -295,9 +357,12 @@ function confirmar(){
             }),
             payments: pagos.map(function(payment){
                 var method = FORMAS.find(function(item){ return item.id_forma_pago === payment.fp; });
+                var rate = tasaCuota(method, payment.cantidad_cuotas);
                 return {
                     id: payment.fp, name: method.nombre, base: payment.base,
-                    cantidad_cuotas: payment.cantidad_cuotas
+                    cantidad_cuotas: payment.cantidad_cuotas,
+                    recargo_porcentaje: Number(rate.recargo),
+                    descuento_porcentaje: Number(rate.descuento)
                 };
             })
         };

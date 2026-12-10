@@ -66,7 +66,7 @@ $iconosNav = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Panel Administrador | Forrajería los Primos</title>
-<link rel="stylesheet" href="../styles/admin.css?v=3">
+<link rel="stylesheet" href="../styles/admin.css?v=7">
 </head>
 <body data-msg="<?= h($msg ?? ''); ?>" data-err="<?= h($err ?? ''); ?>">
 <div class="layout">
@@ -107,20 +107,6 @@ $iconosNav = [
 </div>
 
 <script>
-function abrirFormaPago(f) {
-    document.getElementById('fpNombre').textContent = f.nombre;
-    document.getElementById('fpNombreInput').value = f.nombre;
-    document.getElementById('fpNombreInput').setCustomValidity('');
-    document.getElementById('fpId').value = f.id_forma_pago;
-    document.getElementById('fpRecargo').value = f.comision_añadida;
-    document.getElementById('fpDescuento').value = f.descuento;
-    document.querySelectorAll('#modalFormaPago [name="cuotas[]"]').forEach(function (checkbox) {
-        checkbox.checked = f.cuotas.indexOf(Number(checkbox.value)) !== -1;
-    });
-    actualizarExclusionPorcentajes('editar');
-    document.getElementById('modalFormaPago').hidden = false;
-}
-
 function abrirProducto(p) {
     var esEdicion = p && p.id_producto;
     document.getElementById('tituloModalProducto').textContent = esEdicion ? 'Editar producto' : 'Nuevo producto';

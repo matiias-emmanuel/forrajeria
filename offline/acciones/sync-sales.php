@@ -220,24 +220,41 @@ foreach ($sales as $queuedSale) {
             if ($methodId === false || $methodId <= 0 || $base === null || isset($usedMethods[$methodId])) {
                 throw new DomainException('Un medio de pago es inválido o está repetido.');
             }
-            $method = run($connection, 'SELECT nombre, comision_añadida, descuento, activa
+            $method = run($connection, 'SELECT nombre, activa
                 FROM formas_pago WHERE id_forma_pago=? FOR UPDATE', 'i', [$methodId])->fetch_assoc();
             if (!$method || !(int)$method['activa']) {
                 throw new DomainException('Uno de los medios de pago ya no está activo.');
             }
-            $configuredInstallments = array_map('intval', array_column(
-                run($connection, 'SELECT cantidad_cuotas FROM formas_pago_cuotas WHERE id_forma_pago=?',
-                    'i', [$methodId])->fetch_all(MYSQLI_ASSOC),
-                'cantidad_cuotas'
-            ));
             $installments = filter_var($payment['cantidad_cuotas'] ?? 1, FILTER_VALIDATE_INT);
-            if ($installments === false || $installments < 1 ||
-                ($installments !== 1 && !in_array($installments, $configuredInstallments, true))) {
-                throw new DomainException('La cantidad de cuotas no está habilitada para uno de los medios de pago.');
+            if ($installments === false || $installments < 1 || $installments > 24) {
+                throw new DomainException('La cantidad de cuotas debe estar entre 1 y 24.');
             }
-            $final = round($base - $base * (float)$method['descuento'] / 100
-                + $base * (float)$method['comision_añadida'] / 100, 2);
-            $paymentDetails[] = ['id' => $methodId, 'final' => $final, 'cantidad_cuotas' => $installments];
+            $plan = run($connection, 'SELECT recargo, descuento FROM formas_pago_cuotas
+                WHERE id_forma_pago=? AND cantidad_cuotas=?', 'ii', [$methodId, $installments])->fetch_assoc();
+            $recargo = $plan ? (float)$plan['recargo'] : 0.0;
+            $descuento = $plan ? (float)$plan['descuento'] : 0.0;
+            if (array_key_exists('recargo_porcentaje', $payment) || array_key_exists('descuento_porcentaje', $payment)) {
+                $recargoEnCola = $payment['recargo_porcentaje'] ?? null;
+                $descuentoEnCola = $payment['descuento_porcentaje'] ?? null;
+                if (!is_numeric($recargoEnCola) || !is_numeric($descuentoEnCola)) {
+                    throw new DomainException('Las tasas guardadas para el pago offline no son válidas.');
+                }
+                $recargoEnCola = (float)$recargoEnCola;
+                $descuentoEnCola = (float)$descuentoEnCola;
+                if (!is_finite($recargoEnCola) || !is_finite($descuentoEnCola)
+                    || $recargoEnCola < 0 || $descuentoEnCola < 0
+                    || $recargoEnCola > 100 || $descuentoEnCola > 100
+                    || ($recargoEnCola > 0 && $descuentoEnCola > 0)
+                    || abs($recargoEnCola - $recargo) > 0.0001
+                    || abs($descuentoEnCola - $descuento) > 0.0001) {
+                    throw new DomainException('Cambió la tasa del plan desde que se guardó la venta offline. Revisá la venta antes de reintentar.');
+                }
+            }
+            $final = round($base - $base * $descuento / 100 + $base * $recargo / 100, 2);
+            $paymentDetails[] = [
+                'id' => $methodId, 'base' => $base, 'final' => $final, 'cantidad_cuotas' => $installments,
+                'recargo_porcentaje' => $recargo, 'descuento_porcentaje' => $descuento
+            ];
             $usedMethods[$methodId] = true;
             $paymentTotal += $base;
         }
@@ -250,8 +267,12 @@ foreach ($sales as $queuedSale) {
             VALUES (?,?,?,?,?)', 'iiids', [$branchId, $userId, $cashId, $total, $databaseSaleTime]);
         $saleId = (int)$connection->insert_id;
         foreach ($paymentDetails as $payment) {
-            run($connection, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto, cantidad_cuotas) VALUES (?,?,?,?)',
-                'iidi', [$saleId, $payment['id'], $payment['final'], $payment['cantidad_cuotas']]);
+            run($connection, 'INSERT INTO venta_pagos
+                (id_venta, id_forma_pago, monto, cantidad_cuotas, monto_base, recargo_porcentaje, descuento_porcentaje)
+                VALUES (?,?,?,?,?,?,?)', 'iididdd', [
+                    $saleId, $payment['id'], $payment['final'], $payment['cantidad_cuotas'], $payment['base'],
+                    $payment['recargo_porcentaje'], $payment['descuento_porcentaje']
+                ]);
         }
         foreach ($details as $detail) {
             run($connection, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario)

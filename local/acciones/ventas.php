@@ -23,23 +23,22 @@ foreach ($pagos as $pago) {
     if ($formaId <= 0 || $base <= 0 || isset($formasUsadas[$formaId])) {
         ir('ventas', 'Medio de pago inválido o repetido.', true);
     }
-    $forma = run($conn, 'SELECT nombre, comision_añadida, descuento, activa
+    $forma = run($conn, 'SELECT nombre, activa
         FROM formas_pago WHERE id_forma_pago=?', 'i', [$formaId])->fetch_assoc();
     if (!$forma || !(int)$forma['activa']) ir('ventas', 'Medio de pago inválido.', true);
     $cantidadCuotas = filter_var($pago['cantidad_cuotas'] ?? 1, FILTER_VALIDATE_INT);
-    $cuotasConfiguradas = array_map('intval', array_column(
-        run($conn, 'SELECT cantidad_cuotas FROM formas_pago_cuotas WHERE id_forma_pago=?',
-            'i', [$formaId])->fetch_all(MYSQLI_ASSOC),
-        'cantidad_cuotas'
-    ));
-    if ($cantidadCuotas === false || $cantidadCuotas < 1
-        || ($cantidadCuotas !== 1 && !in_array($cantidadCuotas, $cuotasConfiguradas, true))) {
-        ir('ventas', 'La cantidad de cuotas no está habilitada para ese medio de pago.', true);
+    if ($cantidadCuotas === false || $cantidadCuotas < 1 || $cantidadCuotas > 24) {
+        ir('ventas', 'Ingresá una cantidad de cuotas entre 1 y 24.', true);
     }
-    $final = round($base - $base * (float)$forma['descuento'] / 100 + $base * (float)$forma['comision_añadida'] / 100, 2);
+    $plan = run($conn, 'SELECT recargo, descuento FROM formas_pago_cuotas
+        WHERE id_forma_pago=? AND cantidad_cuotas=?', 'ii', [$formaId, $cantidadCuotas])->fetch_assoc();
+    $recargo = $plan ? (float)$plan['recargo'] : 0.0;
+    $descuento = $plan ? (float)$plan['descuento'] : 0.0;
+    $final = round($base - $base * $descuento / 100 + $base * $recargo / 100, 2);
     $detallePagos[] = [
         'id' => $formaId, 'nombre' => $forma['nombre'], 'base' => $base,
-        'final' => $final, 'cantidad_cuotas' => $cantidadCuotas
+        'final' => $final, 'cantidad_cuotas' => $cantidadCuotas,
+        'recargo_porcentaje' => $recargo, 'descuento_porcentaje' => $descuento
     ];
     $formasUsadas[$formaId] = true;
     $sumBase += $base;
@@ -84,8 +83,12 @@ try {
 
     foreach ($detallePagos as $pago) {
         // CAMBIO: la tabla normalizada registra FK de forma de pago y monto final.
-        run($conn, 'INSERT INTO venta_pagos (id_venta, id_forma_pago, monto, cantidad_cuotas) VALUES (?,?,?,?)',
-            'iidi', [$idVenta, $pago['id'], $pago['final'], $pago['cantidad_cuotas']]);
+        run($conn, 'INSERT INTO venta_pagos
+            (id_venta, id_forma_pago, monto, cantidad_cuotas, monto_base, recargo_porcentaje, descuento_porcentaje)
+            VALUES (?,?,?,?,?,?,?)', 'iididdd', [
+                $idVenta, $pago['id'], $pago['final'], $pago['cantidad_cuotas'], $pago['base'],
+                $pago['recargo_porcentaje'], $pago['descuento_porcentaje']
+            ]);
     }
     foreach ($detalle as $linea) {
         run($conn, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario) VALUES (?,?,?,?)',

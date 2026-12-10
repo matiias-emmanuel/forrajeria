@@ -34,14 +34,21 @@ try {
         JOIN unidades_medida um ON um.id_unidad=p.id_unidad
         LEFT JOIN stock s ON s.id_producto=p.id_producto AND s.id_sucursal=?
         WHERE p.activo=1 ORDER BY p.nombre', 'i', [$branchId])->fetch_all(MYSQLI_ASSOC);
-    $paymentMethods = run($connection, "SELECT fp.id_forma_pago, fp.nombre, fp.comision_añadida, fp.descuento,
-            COALESCE((SELECT GROUP_CONCAT(fpc.cantidad_cuotas ORDER BY fpc.cantidad_cuotas)
-                FROM formas_pago_cuotas fpc WHERE fpc.id_forma_pago=fp.id_forma_pago), '') AS cuotas_configuradas
-        FROM formas_pago fp WHERE fp.activa=1 ORDER BY fp.id_forma_pago")->fetch_all(MYSQLI_ASSOC);
+    $paymentMethods = run($connection, 'SELECT id_forma_pago, nombre FROM formas_pago
+        WHERE activa=1 ORDER BY id_forma_pago')->fetch_all(MYSQLI_ASSOC);
+    $plansByMethod = [];
+    $configuredPlans = run($connection, 'SELECT fpc.id_forma_pago, fpc.cantidad_cuotas, fpc.recargo, fpc.descuento
+        FROM formas_pago_cuotas fpc JOIN formas_pago fp ON fp.id_forma_pago=fpc.id_forma_pago
+        WHERE fp.activa=1 ORDER BY fpc.id_forma_pago, fpc.cantidad_cuotas')->fetch_all(MYSQLI_ASSOC);
+    foreach ($configuredPlans as $plan) {
+        $plansByMethod[(int)$plan['id_forma_pago']][] = [
+            'cantidad_cuotas' => (int)$plan['cantidad_cuotas'],
+            'recargo' => (float)$plan['recargo'],
+            'descuento' => (float)$plan['descuento'],
+        ];
+    }
     foreach ($paymentMethods as &$paymentMethod) {
-        $paymentMethod['cuotas'] = $paymentMethod['cuotas_configuradas'] === ''
-            ? [] : array_map('intval', explode(',', $paymentMethod['cuotas_configuradas']));
-        unset($paymentMethod['cuotas_configuradas']);
+        $paymentMethod['planes'] = $plansByMethod[(int)$paymentMethod['id_forma_pago']] ?? [];
     }
     unset($paymentMethod);
     echo json_encode([
