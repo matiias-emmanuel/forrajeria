@@ -45,6 +45,7 @@ $histCierres = run($conn, "SELECT c.id_cierre, c.fecha_inicio, c.fecha_fin, c.mo
             <div class="tarjeta-total"><p class="etiqueta">Total Tarjeta</p><p class="monto"><?= fmon($totC['t']); ?></p></div>
             <div class="tarjeta-total"><p class="etiqueta">Total ventas del turno</p><p class="monto"><?= fmon($totC['g']); ?></p></div>
         </div>
+        <p><a class="btn-mini" href="../informes/cierre-pdf.php?id=<?= (int)$cajaAbierta['id_cierre']; ?>" target="_blank" rel="noopener">Generar informe PDF</a></p>
         <form method="POST">
             <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
             <input type="hidden" name="accion" value="cerrar_caja">
@@ -72,7 +73,7 @@ $histCierres = run($conn, "SELECT c.id_cierre, c.fecha_inicio, c.fecha_fin, c.mo
 
 <h3 class="titulo-bloque">Historial de cierres del local</h3>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>#</th><th>Apertura</th><th>Cierre</th><th>Monto inicial</th><th>Ventas efectivo</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Billetera</th><th>Tarjeta</th><th>Total ventas</th><th>Estado</th><th>Observ.</th></tr></thead><tbody>
+    <table class="tabla"><thead><tr><th>#</th><th>Apertura</th><th>Cierre</th><th>Monto inicial</th><th>Ventas efectivo</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Billetera</th><th>Tarjeta</th><th>Total ventas</th><th>Estado</th><th>Observ.</th><th>Informe</th></tr></thead><tbody>
     <?php foreach ($histCierres as $c): ?>
         <?php
         $efectivoEsperadoCierre = (float)$c['rendicion_sugerida'];
@@ -88,7 +89,8 @@ $histCierres = run($conn, "SELECT c.id_cierre, c.fecha_inicio, c.fecha_fin, c.mo
         <td class="num"><?= fmon($c['total_mp']); ?></td><td class="num"><?= fmon($c['total_tarjeta']); ?></td>
         <td class="num"><strong><?= fmon($c['total_general']); ?></strong></td>
         <td><span class="badge-caja <?= $c['estado'] === 'ABIERTA' ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= h($c['estado']); ?></span></td>
-        <td><?= h($c['observaciones'] ?? '—'); ?></td></tr>
+        <td><?= h($c['observaciones'] ?? '—'); ?></td>
+        <td><a class="btn-mini" href="../informes/cierre-pdf.php?id=<?= (int)$c['id_cierre']; ?>" target="_blank" rel="noopener">PDF</a></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>

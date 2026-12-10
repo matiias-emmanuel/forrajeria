@@ -88,7 +88,7 @@ if ($fCaja > 0) {
     <button class="btn-primario auto">Filtrar</button>
 </form>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Usuario</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Monto inicial</th><th>Ventas efectivo</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>MP</th><th>Tarjeta</th><th>Total ventas</th><?php if ($fCaja <= 0): ?><th>Ventas</th><?php endif; ?><th>Observ.</th></tr></thead>
+    <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Usuario</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Monto inicial</th><th>Ventas efectivo</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>MP</th><th>Tarjeta</th><th>Total ventas</th><?php if ($fCaja <= 0): ?><th>Ventas</th><?php endif; ?><th>Observ.</th><th>Informe</th></tr></thead>
     <tbody>
     <?php foreach ($cierres as $c): ?>
         <?php
@@ -115,7 +115,8 @@ if ($fCaja > 0) {
                 'fcaja' => $c['id_cierre']
             ])); ?>#detalle-caja">Detalles</a></td>
         <?php endif; ?>
-        <td><?= h($c['observaciones'] ?? '—'); ?></td></tr>
+        <td><?= h($c['observaciones'] ?? '—'); ?></td>
+        <td><a class="btn-mini" href="../informes/cierre-pdf.php?id=<?= (int)$c['id_cierre']; ?>" target="_blank" rel="noopener">PDF</a></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>
