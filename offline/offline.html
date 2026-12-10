@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cola local | Forrajería los Primos</title>
 <link rel="stylesheet" href="../styles/offline.css">
-<script>window.OFFLINE_CONFIG = { syncUrl: 'acciones/sync.php', queueUrl: 'acciones/queue.php', csrf: '', canSync: false };</script>
+<script>window.OFFLINE_CONFIG = { syncUrl: 'acciones/sync.php', queueUrl: 'acciones/queue.php', serviceWorkerUrl: '../sw.js', serviceWorkerScope: '../', csrf: '', canSync: false };</script>
 <script defer src="https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js"></script>
 <script defer src="js/offline-manager.js"></script>
 <script defer src="js/queue-ui.js"></script>
@@ -13,7 +13,7 @@
 <body>
 <main class="offline-shell">
     <header class="offline-header">
-        <div><a class="back-link" href="../index.php">Volver al ingreso</a><h1>Cola local</h1></div>
+        <div><a class="back-link" href="../local/controlador_local.php?sec=ventas">Volver al POS</a><h1>Cola local</h1></div>
         <span id="connectionBadge" class="connection-badge is-offline" role="status" aria-live="polite"><span class="connection-dot" aria-hidden="true"></span><span id="connectionText">Modo sin conexión</span></span>
     </header>
     <section class="summary-row" aria-label="Resumen de sincronización">

@@ -26,6 +26,7 @@
         }.bind(this));
         this.bindNetworkEvents();
         this.registerServiceWorker();
+        this.updateConnection();
         if (global.navigator.onLine && !config.deferSync) {
             this.dbReady.then(this.syncPending.bind(this)).catch(this.reportError.bind(this));
         }
@@ -41,14 +42,48 @@
     };
 
     OfflineManager.prototype.registerServiceWorker = function () {
-        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-            this.serviceWorkerRegistration = navigator.serviceWorker.register(config.serviceWorkerUrl || 'sync-service.js', {
-                scope: config.serviceWorkerScope || './'
-            }).catch(function (error) {
-                this.reportError(error);
-                return null;
-            }.bind(this));
+        var supported = 'serviceWorker' in navigator &&
+            (location.protocol === 'https:' || location.hostname === 'localhost');
+        if (!supported) {
+            this.serviceWorkerReady = Promise.reject(new Error('Este navegador no permite preparar el POS para trabajar sin conexión.'));
+        } else {
+            this.serviceWorkerRegistration = navigator.serviceWorker.register(
+                config.serviceWorkerUrl || 'sync-service.js',
+                { scope: config.serviceWorkerScope || './' }
+            );
+            this.serviceWorkerReady = this.serviceWorkerRegistration.then(function (registration) {
+                return new Promise(function (resolve, reject) {
+                    var worker = registration.installing || registration.waiting || registration.active;
+                    if (!worker) {
+                        reject(new Error('No se pudo iniciar el service worker del POS.'));
+                        return;
+                    }
+                    function checkState() {
+                        if (worker.state === 'activated') resolve(registration);
+                        else if (worker.state === 'redundant') {
+                            reject(new Error('Falló la instalación del service worker del POS.'));
+                        }
+                    }
+                    worker.addEventListener('statechange', checkState);
+                    checkState();
+                });
+            }).then(async function (registration) {
+                var legacyScope = new URL('../offline/', location.href).href;
+                var legacyScript = new URL('../offline/sync-service.js', location.href).href;
+                var registrations = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(registrations.filter(function (candidate) {
+                    var worker = candidate.active || candidate.waiting || candidate.installing;
+                    return candidate.scope === legacyScope && worker && worker.scriptURL === legacyScript;
+                }).map(function (candidate) { return candidate.unregister(); }));
+                return registration;
+            });
         }
+        this.serviceWorkerReady.then(function () {
+            this.setPreparationStatus('POS preparado automáticamente para trabajar sin conexión.');
+        }.bind(this)).catch(function (error) {
+            this.setPreparationStatus('No se pudo completar la preparación automática: ' + error.message, true);
+            this.reportError(error);
+        }.bind(this));
     };
 
     OfflineManager.prototype.queueOperation = async function (type, table, data) {
@@ -338,6 +373,15 @@
         badge.className = 'connection-badge is-' + state;
         label.textContent = state === 'syncing' ? 'Sincronizando' : (state === 'online' ? 'Con conexión' : 'Sin conexión');
         if (notice) notice.hidden = state !== 'offline';
+        var confirmButton = document.getElementById('btnConfirmar');
+        if (confirmButton) confirmButton.textContent = state === 'offline' ? 'Guardar venta provisional' : 'Confirmar venta';
+    };
+
+    OfflineManager.prototype.setPreparationStatus = function (message, failed) {
+        var target = document.getElementById('offlinePreparationStatus');
+        if (!target) return;
+        target.textContent = message;
+        target.classList.toggle('is-error', Boolean(failed));
     };
 
     OfflineManager.prototype.dispatchQueueChanged = function () {

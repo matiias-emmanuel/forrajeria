@@ -26,11 +26,12 @@ unset($forma);
 <?php if (!$cajaAbierta): ?>
     <div class="aviso-caja-cerrada">La caja está cerrada: no es posible realizar ventas hasta abrir un nuevo turno desde "Cierre de caja".</div>
 <?php endif; ?>
-<div class="offline-pos-entry">
-    <a class="btn-mini" href="../offline/pos.html" target="_blank" rel="noopener noreferrer">Preparar / abrir POS offline</a>
-    <span>Usá este dispositivo para guardar ventas provisionales si se corta la conexión.</span>
-    <p id="offlinePosStatus" hidden role="status"></p>
+<div id="offlineNotice" class="offline-notice" hidden role="status">
+    Sin conexión. Las ventas se guardan en este dispositivo y se sincronizan automáticamente al recuperar internet.
 </div>
+<p id="offlinePreparationStatus" class="offline-preparation" role="status" aria-live="polite">
+    Preparando automáticamente este POS para trabajar sin conexión…
+</p>
 <div class="pos-grid">
     <div class="panel">
         <div class="buscador">
@@ -57,6 +58,8 @@ unset($forma);
         <button class="btn-primario btn-confirmar" id="btnConfirmar" <?= $cajaAbierta ? '' : 'disabled'; ?>>Confirmar venta</button>
     </div>
 </div>
+<p id="offlinePosStatus" class="offline-pos-status" hidden role="status" aria-live="polite"></p>
+<section id="offlineSalesQueue" class="offline-sales-queue" aria-label="Ventas pendientes de sincronización" hidden></section>
 <form id="formVenta" method="POST" hidden>
     <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']); ?>">
     <input type="hidden" name="accion" value="confirmar_venta">

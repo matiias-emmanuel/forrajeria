@@ -4,6 +4,8 @@ $offlineConfig = [
     'salesSyncUrl' => 'acciones/sync-sales.php',
     'posDataUrl' => 'acciones/pos-data.php',
     'queueUrl' => 'acciones/queue.php',
+    'serviceWorkerUrl' => '../sw.js',
+    'serviceWorkerScope' => '../',
     'csrf' => $csrfToken,
     'canSync' => $canSync,
     'canSyncSales' => $canSyncSales,
@@ -27,7 +29,6 @@ $offlineConfig = [
     <header class="offline-header">
         <div>
             <a class="back-link" href="<?= $userRole === 'ADMIN' ? '../admin/controlador_admin.php' : '../local/controlador_local.php'; ?>">Volver al sistema</a>
-            <?php if ($canSyncSales): ?><a class="back-link" href="pos.html" style="margin-left:14px">Abrir POS offline</a><?php endif; ?>
             <h1>Operación sin conexión</h1>
         </div>
         <span id="connectionBadge" class="connection-badge" role="status" aria-live="polite">

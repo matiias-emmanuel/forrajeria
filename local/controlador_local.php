@@ -121,6 +121,11 @@ $iconosNav = [
             <h2><span class="nav-icon"><?= $iconosNav[$sec] ?? $iconosNav['ventas']; ?></span> <?= $titulos[$sec] ?? ''; ?></h2>
             <div class="topbar-derecha">
                 <span class="badge-caja <?= $cajaAbierta ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= $cajaAbierta ? 'Caja abierta' : 'Caja cerrada'; ?></span>
+                <?php if ($sec === 'ventas'): ?>
+                    <span id="connectionBadge" class="connection-badge is-offline" role="status" aria-live="polite">
+                        <span class="connection-dot" aria-hidden="true"></span><span id="connectionText">Comprobando conexión</span>
+                    </span>
+                <?php endif; ?>
             </div>
         </header>
         <main>
@@ -137,8 +142,8 @@ window.OFFLINE_CONFIG = {
     salesSyncUrl: '../offline/acciones/sync-sales.php',
     posDataUrl: '../offline/acciones/pos-data.php',
     queueUrl: '../offline/acciones/queue.php',
-    serviceWorkerUrl: '../offline/sync-service.js',
-    serviceWorkerScope: '../offline/',
+    serviceWorkerUrl: '../sw.js',
+    serviceWorkerScope: '../',
     csrf: <?= json_encode($_SESSION['csrf']); ?>,
     canSync: false,
     canSyncSales: true
@@ -379,7 +384,7 @@ function confirmar(){
         return;
     }
     if (!navigator.onLine) {
-        return toast('No se pudo iniciar el modo offline. Abrí el POS offline desde el enlace y reintentá.', 'error');
+        return toast('No se pudo preparar el guardado local. Revisá el aviso de preparación antes de continuar.', 'error');
     }
     $('inpItems').value = JSON.stringify(carrito.map(function(i){ return { id: i.id, cant: i.cant }; }));
     $('inpPagos').value = JSON.stringify(pagos);

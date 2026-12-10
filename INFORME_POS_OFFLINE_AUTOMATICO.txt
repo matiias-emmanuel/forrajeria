@@ -1,0 +1,74 @@
+INFORME DE CAMBIOS: POS UNIFICADO Y PREPARACION OFFLINE AUTOMATICA
+Fecha: 10/12/2026
+
+OBJETIVO
+Automatizar la preparacion para operar sin conexion, eliminar la pantalla
+independiente del POS offline y permitir que las ventas se hagan desde el POS
+habitual, con un indicador de conectividad.
+
+CAMBIOS REALIZADOS
+
+1. Preparacion automatica del modo sin conexion
+- Al abrir Ventas, el navegador registra automaticamente el service worker y
+  guarda los archivos necesarios del POS para uso sin conexion.
+- El catalogo, los medios de pago, los planes de cuotas, la caja y los datos de
+  sesion necesarios para la cola local se guardan en el almacenamiento del
+  navegador.
+- Al volver la conexion, se actualizan los datos del POS y se intenta
+  sincronizar automaticamente la cola de ventas.
+- Se muestra el estado de preparacion y se informa al usuario si ocurre un
+  error al guardar los recursos o los datos.
+
+2. POS unificado
+- Se retiro el enlace para abrir una segunda pantalla de POS offline.
+- Las ventas se realizan desde el POS de siempre.
+- Si no hay conexion, la venta se guarda como provisional en el dispositivo y
+  queda pendiente hasta poder sincronizarse.
+- El POS muestra un indicador "Con conexion" o "Sin conexion".
+- Las ventas pendientes o que requieren revision se muestran en el mismo POS.
+  Cuando una venta fallo, se ofrece la opcion de reintentar la sincronizacion.
+- Cada venta pendiente muestra el subtotal de productos, el importe final y,
+  por medio de pago, la cantidad de cuotas, la tasa aplicada, su ajuste en
+  dinero y el importe final por pago y por cuota.
+
+3. Paginas y archivos retirados
+- Se elimino offline/pos.html, la pagina del POS offline independiente.
+- Se elimino offline/js/pos-app.js, el codigo JavaScript de esa pantalla.
+- Se elimino offline/sync-service.js; su funcion de service worker se reemplazo
+  con el archivo sw.js en la raiz del proyecto.
+- Se conserva la pantalla de operaciones pendientes; no es una segunda
+  pantalla de ventas.
+
+QUE ES sw.js
+sw.js es un service worker: un programa JavaScript administrado por el
+navegador que puede trabajar en segundo plano para una aplicacion web. No es
+un archivo PHP ni una pantalla que el usuario tenga que abrir.
+
+En este proyecto, sw.js:
+- Guarda en cache los recursos que el POS necesita para abrirse sin conexion.
+- Intercepta la navegacion a Ventas y, si el servidor no responde, intenta
+  mostrar la ultima copia guardada del POS.
+- Puede enviar las ventas pendientes en segundo plano cuando el navegador
+  admite esa funcion. La aplicacion tambien intenta sincronizarlas al recuperar
+  la conexion mientras se usa o se vuelve a abrir el POS.
+
+USO Y LIMITACIONES
+- La preparacion inicial requiere abrir el POS con conexion y usar un navegador
+  compatible en localhost o mediante HTTPS.
+- La informacion offline se guarda en el navegador de ese dispositivo. No se
+  comparte automaticamente entre computadoras ni navegadores; conviene usar un
+  dispositivo confiable y no borrar los datos del sitio mientras haya ventas
+  pendientes.
+- Una venta sin conexion es provisional hasta que el servidor la valida y la
+  registra. Si entretanto cambia la caja, el precio, el stock o una tasa, puede
+  quedar marcada para revision en lugar de sincronizarse automaticamente.
+
+VALIDACION REALIZADA
+- Sintaxis PHP: validada en los archivos PHP modificados.
+- Sintaxis JavaScript: validada en sw.js y los scripts offline modificados.
+- git diff --check: sin errores.
+- El servidor local entrego correctamente sw.js y los recursos principales
+  necesarios para la preparacion.
+- No se completo una venta de prueba con una sesion autenticada y una caja
+  abierta; por eso el flujo de punta a punta con datos reales requiere esa
+  prueba en el entorno de la forrajeria.

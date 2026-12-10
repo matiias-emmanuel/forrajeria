@@ -1,52 +1,77 @@
 'use strict';
 
-var CACHE_NAME = 'forrajeria-offline-v4';
-var PRECACHE_URLS = ['../styles/offline.css', './js/offline-manager.js', './js/queue-ui.js', './offline.html', './pos.html', './js/pos-app.js'];
+var CACHE_NAME = 'forrajeria-offline-v5';
 var DB_NAME = 'OfflineDB';
+var APP_BASE = self.registration.scope;
+var PRECACHE_URLS = [
+    new URL('styles/local.css?v=7', APP_BASE).toString(),
+    new URL('styles/offline.css', APP_BASE).toString(),
+    new URL('styles/offline.css?v=2', APP_BASE).toString(),
+    new URL('offline/js/offline-manager.js', APP_BASE).toString(),
+    new URL('offline/js/pos-cache.js', APP_BASE).toString(),
+    new URL('offline/js/queue-ui.js', APP_BASE).toString(),
+    new URL('offline/offline.html', APP_BASE).toString(),
+    new URL('js/tabla-ordenable.js', APP_BASE).toString(),
+    new URL('img/enercop.jpeg', APP_BASE).toString(),
+    'https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js'
+];
+var POS_URL = new URL('local/controlador_local.php', APP_BASE);
+var POS_CACHE_URL = new URL('local/controlador_local.php?sec=ventas', APP_BASE);
 
 self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
-        return Promise.all([
-            cache.addAll(PRECACHE_URLS).catch(function () { return undefined; }),
-            cache.add('https://cdn.jsdelivr.net/npm/dexie@4.0.8/dist/dexie.min.js').catch(function () { return undefined; })
-        ]);
+        return cache.addAll(PRECACHE_URLS);
     }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (event) {
     event.waitUntil(caches.keys().then(function (keys) {
-        return Promise.all(keys.filter(function (key) { return key.indexOf('forrajeria-offline-') === 0 && key !== CACHE_NAME; }).map(function (key) { return caches.delete(key); }));
+        return Promise.all(keys.filter(function (key) {
+            return key.indexOf('forrajeria-offline-') === 0 && key !== CACHE_NAME;
+        }).map(function (key) { return caches.delete(key); }));
     }).then(function () { return self.clients.claim(); }));
 });
 
 self.addEventListener('fetch', function (event) {
-    var requestUrl = new URL(event.request.url);
     if (event.request.method !== 'GET') return;
-    var isNavigation = event.request.mode === 'navigate';
-    var isStaticAsset = /\.(?:css|js|png|jpe?g|webp|svg|woff2?)$/i.test(requestUrl.pathname) || requestUrl.pathname.endsWith('/offline.html');
-    if (requestUrl.origin !== self.location.origin && requestUrl.hostname !== 'cdn.jsdelivr.net') return;
-    if (requestUrl.origin === self.location.origin && !isNavigation && !isStaticAsset) return;
-    if (isNavigation) {
-        event.respondWith(fetch(event.request).catch(function () {
-            return caches.match(event.request).then(function (page) {
-                if (page) return page;
-                return caches.match(new URL('offline.html', self.registration.scope).toString()).then(function (fallback) {
-                    return fallback || Response.error();
+    var requestUrl = new URL(event.request.url);
+    var isDexie = requestUrl.hostname === 'cdn.jsdelivr.net' &&
+        requestUrl.pathname.endsWith('/dexie.min.js');
+    var isLocalAsset = requestUrl.origin === self.location.origin &&
+        /\.(?:css|js|png|jpe?g|webp|svg|woff2?)$/i.test(requestUrl.pathname);
+    var isPosNavigation = event.request.mode === 'navigate' &&
+        requestUrl.origin === self.location.origin &&
+        requestUrl.pathname === POS_URL.pathname &&
+        (!requestUrl.searchParams.has('sec') || requestUrl.searchParams.get('sec') === 'ventas');
+
+    if (isPosNavigation) {
+        function cachedPosPage(fallback) {
+            return caches.open(CACHE_NAME).then(function (cache) {
+                return cache.match(event.request).then(function (page) {
+                    return page || cache.match(POS_CACHE_URL.toString()).then(function (cachedPos) {
+                        return cachedPos || fallback || Response.error();
+                    });
                 });
             });
-        }));
+        }
+        event.respondWith(fetch(event.request).then(function (response) {
+            return response.status >= 500 ? cachedPosPage(response) : response;
+        }).catch(function () { return cachedPosPage(); }));
         return;
     }
-    event.respondWith(caches.match(event.request).then(function (cached) {
-        if (cached) return cached;
-        return fetch(event.request).then(function (response) {
-            if (response && response.ok && (requestUrl.origin === self.location.origin || response.type === 'cors')) {
-                var copy = response.clone();
-                caches.open(CACHE_NAME).then(function (cache) { cache.put(event.request, copy); });
-            }
-            return response;
+
+    if (!isLocalAsset && !isDexie) return;
+    event.respondWith(caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(event.request).then(function (cached) {
+            if (cached) return cached;
+            return fetch(event.request).then(function (response) {
+                if (response && response.ok) {
+                    cache.put(event.request, response.clone());
+                }
+                return response;
+            });
         });
-    }).catch(function () { return Response.error(); }));
+    }));
 });
 
 self.addEventListener('sync', function (event) {
@@ -167,11 +192,14 @@ async function syncFromDatabase() {
     try {
         var queue = await readQueuedOperations(database);
         if (!queue.token) throw new Error('Falta el token de sesión para sincronizar.');
-        var pending = queue.operations.filter(function (operation) { return operation.status === 'pending' && operation.attempts < 3; }).sort(function (a, b) { return a.createdAt - b.createdAt; });
+        var pending = queue.operations.filter(function (operation) {
+            return operation.status === 'pending' && operation.attempts < 3;
+        }).sort(function (a, b) { return a.createdAt - b.createdAt; });
         for (var offset = 0; offset < pending.length; offset += 50) {
             var batch = pending.slice(offset, offset + 50);
-            var response = await fetch(new URL('acciones/sync.php', self.registration.scope), {
-                method: 'POST', credentials: 'include',
+            var response = await fetch(new URL('offline/acciones/sync.php', self.registration.scope), {
+                method: 'POST',
+                credentials: 'include',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': queue.token },
                 body: JSON.stringify({ operations: batch })
             });
@@ -185,7 +213,7 @@ async function syncFromDatabase() {
         if (queue.canSyncSales && pendingSales.length) {
             for (var salesOffset = 0; salesOffset < pendingSales.length; salesOffset += 20) {
                 var salesBatch = pendingSales.slice(salesOffset, salesOffset + 20);
-                var salesResponse = await fetch(new URL('acciones/sync-sales.php', self.registration.scope), {
+                var salesResponse = await fetch(new URL('offline/acciones/sync-sales.php', self.registration.scope), {
                     method: 'POST',
                     credentials: 'include',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': queue.token },
