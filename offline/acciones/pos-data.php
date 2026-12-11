@@ -32,7 +32,7 @@ try {
         JOIN estados_cierre ec ON ec.id_estado=c.id_estado
         WHERE c.id_sucursal=? AND ec.nombre='ABIERTA' LIMIT 1", 'i', [$branchId])->fetch_assoc();
     $products = run($connection, 'SELECT p.id_producto, p.codigo_barra AS codigo, p.nombre,
-            um.simbolo AS unidad_medida, p.precio_venta,
+            um.simbolo AS unidad_medida, p.precio_costo, p.precio_venta,
             COALESCE(s.cantidad,0) AS stock
         FROM productos p
         JOIN unidades_medida um ON um.id_unidad=p.id_unidad

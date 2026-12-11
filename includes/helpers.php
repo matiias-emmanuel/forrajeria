@@ -26,6 +26,31 @@ function run(mysqli $connection, string $sql, string $types = '', array $params 
     return $statement->get_result();
 }
 
+function repartirIngresoVenta(array $detalle, float $ingresoTotal): array
+{
+    $baseTotal = 0.0;
+    foreach ($detalle as $linea) {
+        $baseTotal += (float)$linea['cant'] * (float)$linea['precio'];
+    }
+    if (!$detalle || $baseTotal <= 0) {
+        throw new InvalidArgumentException('No se puede distribuir el ingreso de una venta sin importes válidos.');
+    }
+
+    $ingresoTotal = round($ingresoTotal, 2);
+    $ultimoIndice = array_key_last($detalle);
+    $ingresos = [];
+    $asignado = 0.0;
+    foreach ($detalle as $indice => $linea) {
+        $ingreso = $indice === $ultimoIndice
+            ? round($ingresoTotal - $asignado, 2)
+            : round($ingresoTotal * ((float)$linea['cant'] * (float)$linea['precio']) / $baseTotal, 2);
+        $ingresos[$indice] = $ingreso;
+        $asignado += $ingreso;
+    }
+
+    return $ingresos;
+}
+
 // CAMBIO: persistir el log de sincronización contra la tabla definida en offline/schema.sql.
 function logSyncOperation(
     string $uuid,

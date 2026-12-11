@@ -236,9 +236,15 @@ function renderCarrito(){
 function agregarPago(fid){
     if (!carrito.length) return toast('Agregá productos antes de asignar el pago.', 'error');
     if (pagos.some(function(p){ return p.fp === fid; })) return toast('Ese medio ya está en la venta.', 'error');
+    var metodo = FORMAS.find(function(x){ return x.id_forma_pago === fid; });
+    var planes = planesDe(metodo);
+    if (!planes.length) return toast('Ese medio de pago no tiene cuotas configuradas.', 'error');
     var rest = subtotal() - pagos.reduce(function(s,p){ return s + p.base; }, 0);
     if (rest <= 0.009) return toast('Pago ya asignado por completo: reducí un monto para liberar restante.', 'error');
-    pagos.push({ fp: fid, base: Math.round(rest * 100) / 100, cantidad_cuotas: 1 });
+    pagos.push({
+        fp: fid, base: Math.round(rest * 100) / 100,
+        cantidad_cuotas: Number(planes[0].cantidad_cuotas)
+    });
     renderPagos();
 }
 // Cambia el importe base de un medio de pago sin superar el total restante.
@@ -250,23 +256,19 @@ function cambiarBase(fid, val){
     if (v > max) { v = max; toast('No puede superar el restante.', 'error'); }
     p.base = Math.round(v * 100) / 100; renderPagos();
 }
-// Cambia la cantidad de cuotas de un pago y valida las opciones personalizadas.
+// Cambia la cantidad de cuotas de un pago solo a un plan configurado.
 function cambiarCuotas(fid, cantidad){
     var pago = pagos.find(function(x){ return x.fp === fid; });
     if (!pago) return;
-    if (cantidad === 'otra') {
-        var metodo = FORMAS.find(function(x){ return x.id_forma_pago === fid; });
-        var configuradas = planesDe(metodo).map(function(plan){ return Number(plan.cantidad_cuotas); });
-        var libre = 2;
-        while (libre <= 24 && configuradas.indexOf(libre) !== -1) libre++;
-        if (libre > 24) {
-            toast('No hay otra cantidad disponible: el máximo es 24 cuotas.', 'error');
-            return renderPagos();
-        }
-        pago.cantidad_cuotas = libre;
-    } else {
-        pago.cantidad_cuotas = Number(cantidad);
+    var metodo = FORMAS.find(function(x){ return x.id_forma_pago === fid; });
+    var valor = Number(cantidad);
+    if (!Number.isInteger(valor) || !planesDe(metodo).some(function(plan){
+        return Number(plan.cantidad_cuotas) === valor;
+    })) {
+        toast('Elegí una cantidad de cuotas configurada para este medio de pago.', 'error');
+        return renderPagos();
     }
+    pago.cantidad_cuotas = valor;
     renderPagos();
 }
 // Quita un medio de pago y actualiza los importes de la venta.
@@ -296,17 +298,6 @@ function tasaEtiqueta(tasa){
 function nombrePlan(cantidad){
     return Number(cantidad) === 1 ? '1 pago' : Number(cantidad) + ' cuotas';
 }
-// Valida y aplica una cantidad de cuotas ingresada manualmente.
-function cambiarCuotaPersonalizada(fid, cantidad){
-    var valor = Number(cantidad);
-    if (!Number.isInteger(valor) || valor < 1 || valor > 24) {
-        toast('Ingresá una cantidad entera entre 1 y 24 cuotas.', 'error');
-        return renderPagos();
-    }
-    var pago = pagos.find(function(x){ return x.fp === fid; });
-    if (pago) pago.cantidad_cuotas = valor;
-    renderPagos();
-}
 // Calcula subtotal, descuentos, recargos, totales por medio de pago y saldo pendiente.
 function calc(){
     var sub = subtotal(), desc = 0, com = 0, porForma = {};
@@ -318,35 +309,32 @@ function calc(){
     });
     return { sub: sub, desc: desc, com: com, total: sub - desc + com, porForma: porForma, rest: sub - pagos.reduce(function(s,p){ return s + p.base; }, 0) };
 }
-// Dibuja los medios de pago, planes de cuotas y resumen de importes.
+// Dibuja los medios de pago, tasas por cuotas y resumen de importes.
 function renderPagos(){
     $('botonesPago').innerHTML = FORMAS.map(function(f){
         var planes = planesDe(f);
-        var cantidades = planes.map(function(plan){ return Number(plan.cantidad_cuotas); });
         var tasas = planes.map(function(plan){
-            return '<span>' + nombrePlan(plan.cantidad_cuotas) + ': ' + tasaEtiqueta(plan) + '</span>';
-        }).join('');
+            return tasaEtiqueta(plan);
+        }).filter(function(tasa, indice, todas){
+            return todas.indexOf(tasa) === indice;
+        }).join(' · ');
         var usada = pagos.some(function(p){ return p.fp === f.id_forma_pago; });
-        return '<div class="fp-opcion"><button type="button" class="fp-btn" ' + (usada ? 'disabled' : '') +
-            ' onclick="agregarPago(' + f.id_forma_pago + ')">' + f.nombre + '<small>Planes: ' + cantidades.join(', ') +
-            '</small></button><details class="fp-tasas"><summary>Ver tasas por cuotas</summary>' +
-            '<div class="fp-tasas-list">' + tasas + '</div></details></div>';
+        var sinPlanes = !planes.length;
+        return '<div class="fp-opcion"><button type="button" class="fp-btn" ' + (usada || sinPlanes ? 'disabled' : '') +
+            ' onclick="agregarPago(' + f.id_forma_pago + ')">' + f.nombre + '<small>' +
+            (sinPlanes ? 'Sin cuotas configuradas' : tasas) + '</small></button></div>';
     }).join('');
     $('listaPagos').innerHTML = pagos.map(function(pg){
         var f = FORMAS.find(function(x){ return x.id_forma_pago === pg.fp; });
         var t = calc();
         var planes = planesDe(f);
-        var configurado = planes.some(function(plan){ return Number(plan.cantidad_cuotas) === Number(pg.cantidad_cuotas); });
         var opciones = planes.map(function(plan){
             var cantidad = Number(plan.cantidad_cuotas);
-            return '<option value="' + cantidad + '"' + (configurado && Number(pg.cantidad_cuotas) === cantidad ? ' selected' : '') + '>' +
+            return '<option value="' + cantidad + '"' + (Number(pg.cantidad_cuotas) === cantidad ? ' selected' : '') + '>' +
                 cantidad + (cantidad === 1 ? ' pago' : ' cuotas') + '</option>';
         }).join('');
         var selectorCuotas = '<label class="pago-cuotas">Cuotas <select aria-label="Cuotas para ' + f.nombre + '" onchange="cambiarCuotas(' + pg.fp + ', this.value)">' +
-            opciones + '<option value="otra"' + (configurado ? '' : ' selected') + '>Otra cantidad…</option></select>' +
-            (!configurado ? '<input type="number" min="1" max="24" step="1" value="' + pg.cantidad_cuotas +
-                '" aria-label="Cantidad de cuotas personalizada" onchange="cambiarCuotaPersonalizada(' + pg.fp + ', this.value)">' : '') +
-            '</label>' + (!configurado ? '<small class="pago-nota-cuotas">Sin tasa configurada: se aplicará 0%. Confirmá el total con el cliente.</small>' : '');
+            opciones + '</select></label>';
         var totalPago = t.porForma[pg.fp];
         var detalleTotal = totalPago / Number(pg.cantidad_cuotas);
         var tasaAplicada = tasaCuota(f, pg.cantidad_cuotas);
@@ -383,7 +371,8 @@ function confirmar(){
                     name: product.nombre,
                     unit: product.unidad_medida,
                     quantity: i.cant,
-                    unitPrice: Number(product.precio_venta)
+                    unitPrice: Number(product.precio_venta),
+                    unitCost: Number(product.precio_costo)
                 };
             }),
             payments: pagos.map(function(payment){
@@ -430,6 +419,12 @@ document.addEventListener('DOMContentLoaded', function(){
 <?php else: ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form.filtros select').forEach(function (filtro) {
+        filtro.addEventListener('change', function () {
+            filtro.form.submit();
+        });
+    });
+
     // Muestra los mensajes flash de las secciones locales que no son Ventas.
     var body = document.body;
     var texto = body.dataset.msg || body.dataset.err;

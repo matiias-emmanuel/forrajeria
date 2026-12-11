@@ -165,14 +165,22 @@ foreach ($sales as $queuedSale) {
             $productId = filter_var($line['id'] ?? null, FILTER_VALIDATE_INT);
             $quantity = salePositiveNumber($line['quantity'] ?? null);
             $unitPrice = salePositiveNumber($line['unitPrice'] ?? null);
-            if ($productId === false || $productId <= 0 || $quantity === null || $unitPrice === null) {
-                throw new DomainException('El detalle de la venta contiene cantidades o precios inválidos.');
+            $unitCostInput = $line['unitCost'] ?? null;
+            if ($productId === false || $productId <= 0 || $quantity === null || $unitPrice === null
+                || !is_numeric($unitCostInput) || !is_finite((float)$unitCostInput) || (float)$unitCostInput < 0) {
+                throw new DomainException('El detalle de la venta contiene cantidades, precios o costos inválidos.');
             }
-            if (isset($quantities[$productId]) && round($quantities[$productId]['unitPrice'], 2) !== round($unitPrice, 2)) {
-                throw new DomainException('Un producto aparece con más de un precio en la venta.');
+            $unitCost = (float)$unitCostInput;
+            if (isset($quantities[$productId]) && (
+                round($quantities[$productId]['unitPrice'], 2) !== round($unitPrice, 2)
+                || round($quantities[$productId]['unitCost'], 2) !== round($unitCost, 2)
+            )) {
+                throw new DomainException('Un producto aparece con más de un precio o costo en la venta.');
             }
             if (!isset($quantities[$productId])) {
-                $quantities[$productId] = ['quantity' => 0.0, 'unitPrice' => $unitPrice];
+                $quantities[$productId] = [
+                    'quantity' => 0.0, 'unitPrice' => $unitPrice, 'unitCost' => $unitCost
+                ];
             }
             $quantities[$productId]['quantity'] += $quantity;
         }
@@ -181,7 +189,7 @@ foreach ($sales as $queuedSale) {
         $subtotal = 0.0;
         $details = [];
         foreach ($quantities as $productId => $line) {
-            $product = run($connection, 'SELECT p.id_producto, p.nombre, p.precio_venta, p.activo, um.simbolo,
+            $product = run($connection, 'SELECT p.id_producto, p.nombre, p.precio_costo, p.precio_venta, p.activo, um.simbolo,
                     COALESCE(s.cantidad,0) AS stock
                 FROM productos p
                 JOIN unidades_medida um ON um.id_unidad=p.id_unidad
@@ -196,6 +204,12 @@ foreach ($sales as $queuedSale) {
                 $results[] = ['uuid' => $uuid, 'status' => 'failed', 'retryable' => false, 'conflict' => true, 'error' => 'Cambió el precio de ' . $product['nombre'] . '. La venta quedó guardada para revisión.'];
                 continue 2;
             }
+            if (round((float)$product['precio_costo'], 2) !== round($line['unitCost'], 2)) {
+                logSyncOperation($uuid, 'SALE', 'conflict', $connection, 'ventas', $userId, $payloadHash);
+                $connection->commit();
+                $results[] = ['uuid' => $uuid, 'status' => 'failed', 'retryable' => false, 'conflict' => true, 'error' => 'Cambió el costo de ' . $product['nombre'] . '. La venta quedó guardada para revisión.'];
+                continue 2;
+            }
             if (!in_array($product['simbolo'], ['KG', 'G', 'LT'], true) &&
                 abs($line['quantity'] - floor($line['quantity'])) > 0.0001) {
                 throw new DomainException($product['nombre'] . ': las unidades no se venden fraccionadas.');
@@ -208,7 +222,10 @@ foreach ($sales as $queuedSale) {
             }
             $price = (float)$product['precio_venta'];
             $subtotal += $line['quantity'] * $price;
-            $details[] = ['id' => (int)$productId, 'quantity' => $line['quantity'], 'price' => $price];
+            $details[] = [
+                'pid' => (int)$productId, 'cant' => $line['quantity'],
+                'precio' => $price, 'costo' => (float)$product['precio_costo']
+            ];
         }
         $subtotal = round($subtotal, 2);
 
@@ -235,8 +252,11 @@ foreach ($sales as $queuedSale) {
             }
             $plan = run($connection, 'SELECT recargo, descuento FROM formas_pago_cuotas
                 WHERE id_forma_pago=? AND cantidad_cuotas=?', 'ii', [$methodId, $installments])->fetch_assoc();
-            $recargo = $plan ? (float)$plan['recargo'] : 0.0;
-            $descuento = $plan ? (float)$plan['descuento'] : 0.0;
+            if (!$plan) {
+                throw new DomainException('La cantidad de cuotas ya no está configurada para este medio de pago.');
+            }
+            $recargo = (float)$plan['recargo'];
+            $descuento = (float)$plan['descuento'];
             if (array_key_exists('recargo_porcentaje', $payment) || array_key_exists('descuento_porcentaje', $payment)) {
                 $recargoEnCola = $payment['recargo_porcentaje'] ?? null;
                 $descuentoEnCola = $payment['descuento_porcentaje'] ?? null;
@@ -266,6 +286,11 @@ foreach ($sales as $queuedSale) {
             throw new DomainException('Los pagos no cubren el subtotal de la venta.');
         }
         $total = round(array_sum(array_column($paymentDetails, 'final')), 2);
+        $incomeByDetail = repartirIngresoVenta($details, $total);
+        foreach ($details as $index => &$detail) {
+            $detail['ingreso_neto'] = $incomeByDetail[$index];
+        }
+        unset($detail);
 
         run($connection, 'INSERT INTO ventas (id_sucursal, id_usuario, id_cierre, total_venta, fecha_hora)
             VALUES (?,?,?,?,?)', 'iiids', [$branchId, $userId, $cashId, $total, $databaseSaleTime]);
@@ -279,12 +304,16 @@ foreach ($sales as $queuedSale) {
                 ]);
         }
         foreach ($details as $detail) {
-            run($connection, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario)
-                VALUES (?,?,?,?)', 'iidd', [$saleId, $detail['id'], $detail['quantity'], $detail['price']]);
+            run($connection, 'INSERT INTO detalle_ventas
+                (id_venta, id_producto, cantidad, precio_unitario, costo_unitario, ingreso_neto)
+                VALUES (?,?,?,?,?,?)', 'iidddd', [
+                    $saleId, $detail['pid'], $detail['cant'], $detail['precio'],
+                    $detail['costo'], $detail['ingreso_neto']
+                ]);
             run($connection, 'INSERT INTO movimientos_stock
                 (id_sucursal, id_producto, id_tipo_movimiento, id_usuario, cantidad, observacion)
                 VALUES (?,?,?,?,?,?)', 'iiiids', [
-                    $branchId, $detail['id'], 4, $userId, -$detail['quantity'], 'Venta offline #' . $saleId . ' · ' . $uuid
+                    $branchId, $detail['pid'], 4, $userId, -$detail['cant'], 'Venta offline #' . $saleId . ' · ' . $uuid
                 ]);
         }
         logSyncOperation($uuid, 'SALE', 'synced', $connection, 'ventas', $userId, $payloadHash);

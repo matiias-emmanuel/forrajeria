@@ -1,10 +1,9 @@
 <?php
 $q = trim($_GET['q'] ?? '');
-$like = "%$q%";
 // CAMBIO: la búsqueda une el catálogo de unidades y usa el código de barras normalizado.
 $productos = run($conn, 'SELECT p.*, p.codigo_barra AS codigo, um.simbolo AS unidad_medida
     FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
-    WHERE p.nombre LIKE ? OR p.codigo_barra LIKE ? ORDER BY p.nombre', 'ss', [$like, $like])->fetch_all(MYSQLI_ASSOC);
+    ORDER BY p.nombre')->fetch_all(MYSQLI_ASSOC);
 $nombresProductos = run($conn, 'SELECT id_producto, nombre FROM productos')->fetch_all(MYSQLI_ASSOC);
 $unidades = run($conn, 'SELECT id_unidad, nombre, simbolo FROM unidades_medida ORDER BY nombre')->fetch_all(MYSQLI_ASSOC);
 ?>
@@ -20,12 +19,12 @@ $unidades = run($conn, 'SELECT id_unidad, nombre, simbolo FROM unidades_medida O
     <button type="button" class="btn-primario auto" onclick="abrirProducto(0)">Nuevo producto</button>
 </form>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>Código</th><th>Producto</th><th>Unidad</th><th>P. Costo</th><th>P. Venta</th><th>Margen</th><th>Stock mín.</th><th>Estado</th><th>Acciones</th></tr></thead>
+    <table class="tabla" id="tablaProductos"><thead><tr><th>Código</th><th>Producto</th><th>Unidad</th><th>P. Costo</th><th>P. Venta</th><th>Margen</th><th>Stock mín.</th><th>Estado</th><th>Acciones</th></tr></thead>
     <tbody>
     <?php foreach ($productos as $p):
         $m = $p['precio_costo'] > 0 ? (($p['precio_venta'] - $p['precio_costo']) / $p['precio_costo']) * 100 : 0;
         $cm = $m >= 25 ? 'margen-alto' : ($m >= 10 ? 'margen-med' : 'margen-bajo'); ?>
-        <tr>
+        <tr data-busqueda="<?= h((string)$p['nombre'] . ' ' . (string)($p['codigo'] ?? '')); ?>">
             <td><?= h($p['codigo'] ?? 'S/C'); ?></td><td><?= h($p['nombre']); ?></td><td><?= h($p['unidad_medida']); ?></td>
             <td class="num"><?= fmon($p['precio_costo']); ?></td><td class="num"><strong><?= fmon($p['precio_venta']); ?></strong></td>
             <td class="num <?= $cm; ?>"><?= number_format($m, 0); ?>%</td><td class="num"><?= fcant($p['stock_minimo']); ?></td>
@@ -112,4 +111,24 @@ function validarFormularioProducto(form) {
 
     return true;
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const buscador = document.getElementById('buscarProductos');
+    const filas = document.querySelectorAll('#tablaProductos tbody tr');
+    if (!buscador) return;
+
+    function normalizar(texto) {
+        return texto.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function aplicarBusqueda() {
+        const consulta = normalizar(buscador.value.trim());
+        filas.forEach(function (fila) {
+            fila.hidden = !normalizar(fila.dataset.busqueda).includes(consulta);
+        });
+    }
+
+    buscador.addEventListener('input', aplicarBusqueda);
+    aplicarBusqueda();
+});
 </script>

@@ -47,7 +47,7 @@ if (!is_string($sec) || !in_array($sec, $pantallas, true)) {
 
 $titulos = ['panel'=>'Panel de Control','productos'=>'Productos y Precios','stock'=>'Stock y Ajustes',
     'cierres'=>'Cierres de Caja','rentabilidad'=>'Rentabilidad','traslados'=>'Traslados',
-    'pagos'=>'Formas de Pago','sucursales'=>'Sucursales'];
+    'pagos'=>'Formas de Pago','sucursales'=>'Sucursales',];
 
 $iconosNav = [
     'panel' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V8.5A1.5 1.5 0 0 1 5.5 7H9v9H5.5A1.5 1.5 0 0 1 4 14.5zm7-9h7.5A1.5 1.5 0 0 1 20 10.5V18h-9V9zm0 0V18m-7 0h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -205,6 +205,11 @@ if (chkUsuario) {
         document.getElementById('bloqueUsuario').hidden = !e.target.checked;
     });
 }
+document.querySelectorAll('form.filtros select').forEach(function (filtro) {
+    filtro.addEventListener('change', function () {
+        filtro.form.submit();
+    });
+});
 /* mostrar y quitar notificaciones temporales*/
 (function () {
     var b = document.body;

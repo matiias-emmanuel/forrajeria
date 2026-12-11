@@ -215,9 +215,13 @@
             sale.lines.forEach(function (line) {
                 var product = snapshot.products.find(function (item) { return Number(item.id_producto) === Number(line.id); });
                 var amount = Number(line.quantity);
+                var unitCost = Number(line.unitCost);
+                var snapshotCost = Number(product && product.precio_costo);
                 if (!product || !Number.isFinite(amount) || amount <= 0 ||
+                    !Number.isFinite(unitCost) || unitCost < 0 ||
+                    !Number.isFinite(snapshotCost) || Math.round(unitCost * 100) !== Math.round(snapshotCost * 100) ||
                     amount + (reserved[line.id] || 0) > Number(product.stock)) {
-                    throw new Error('El stock offline no alcanza para completar la venta.');
+                    throw new Error('Los datos del producto o el stock offline cambiaron. Actualizá el POS antes de vender.');
                 }
             });
             await this.db.pending_sales.add(entry);

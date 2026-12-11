@@ -11,29 +11,60 @@ $desde = match($per) {
     '7d' => date('Y-m-d', strtotime('-6 days')),
     default => '2000-01-01'
 };
-// CAMBIO: el filtro temporal usa fecha_hora y ventas no tiene ENUM de estado.
 $where = "DATE(v.fecha_hora) BETWEEN ? AND ?" . ($fSuc ? ' AND v.id_sucursal=?' : '');
-$tp = ['ss', $desde, $hoy];
-if ($fSuc) { $tp[0] .= 'i'; $tp[] = $fSuc; }
+$types = 'ss';
+$params = [$desde, $hoy];
+if ($fSuc) {
+    $types .= 'i';
+    $params[] = $fSuc;
+}
 $whereDetalle = $where . ($fProd ? ' AND d.id_producto=?' : '');
-$tpDetalle = $tp;
-if ($fProd) { $tpDetalle[0] .= 'i'; $tpDetalle[] = $fProd; }
-$ing = $fProd
-    ? run($conn, "SELECT v.id_sucursal, SUM(d.subtotal) i
-        FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
-        WHERE $whereDetalle GROUP BY v.id_sucursal", $tpDetalle[0], array_slice($tpDetalle, 1))->fetch_all(MYSQLI_ASSOC)
-    : run($conn, "SELECT v.id_sucursal, SUM(v.total_venta) i FROM ventas v WHERE $where GROUP BY v.id_sucursal", $tp[0], array_slice($tp, 1))->fetch_all(MYSQLI_ASSOC);
-$cos = run($conn, "SELECT v.id_sucursal, SUM(d.cantidad * p.precio_costo) c
-    FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta JOIN productos p ON p.id_producto=d.id_producto
-    WHERE $whereDetalle GROUP BY v.id_sucursal", $tpDetalle[0], array_slice($tpDetalle, 1))->fetch_all(MYSQLI_ASSOC);
-$mapI = array_column($ing, 'i', 'id_sucursal');
-$mapC = array_column($cos, 'c', 'id_sucursal');
-$top = run($conn, "SELECT p.nombre, SUM(d.cantidad) cant, SUM(d.subtotal) ingreso,
-    SUM(d.cantidad * (d.precio_unitario - p.precio_costo)) gan
-    FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta JOIN productos p ON p.id_producto=d.id_producto
-    WHERE $whereDetalle GROUP BY p.id_producto ORDER BY gan DESC LIMIT 5", $tpDetalle[0], array_slice($tpDetalle, 1))->fetch_all(MYSQLI_ASSOC);
-$tI = array_sum($mapI);
-$tC = array_sum($mapC);
+$detalleTypes = $types;
+$detalleParams = $params;
+if ($fProd) {
+    $detalleTypes .= 'i';
+    $detalleParams[] = $fProd;
+}
+$detalleCompleto = "NOT EXISTS (
+    SELECT 1 FROM detalle_ventas faltante
+    WHERE faltante.id_venta=v.id_venta
+      AND (faltante.costo_unitario IS NULL OR faltante.ingreso_neto IS NULL)
+)";
+$ventasIncompletas = (int)run($conn, "SELECT COUNT(DISTINCT v.id_venta) total
+    FROM ventas v JOIN detalle_ventas d ON d.id_venta=v.id_venta
+    WHERE $whereDetalle AND EXISTS (
+        SELECT 1 FROM detalle_ventas faltante
+        WHERE faltante.id_venta=v.id_venta
+          AND (faltante.costo_unitario IS NULL OR faltante.ingreso_neto IS NULL)
+    )", $detalleTypes, $detalleParams)->fetch_assoc()['total'];
+
+$totales = run($conn, "SELECT v.id_sucursal,
+        SUM(d.ingreso_neto) ingresos,
+        SUM(d.subtotal) subtotal_productos,
+        SUM(d.cantidad * d.costo_unitario) costo
+    FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
+    WHERE $whereDetalle AND $detalleCompleto
+    GROUP BY v.id_sucursal", $detalleTypes, $detalleParams)->fetch_all(MYSQLI_ASSOC);
+$mapIngresos = array_column($totales, 'ingresos', 'id_sucursal');
+$mapSubtotales = array_column($totales, 'subtotal_productos', 'id_sucursal');
+$mapCostos = array_column($totales, 'costo', 'id_sucursal');
+$totalIngresos = array_sum($mapIngresos);
+$totalSubtotales = array_sum($mapSubtotales);
+$totalCostos = array_sum($mapCostos);
+$totalAjustes = $totalIngresos - $totalSubtotales;
+$totalGanancia = $totalIngresos - $totalCostos;
+
+$consultaProductos = "SELECT p.id_producto, p.nombre, SUM(d.cantidad) cantidad,
+        SUM(d.ingreso_neto) ingresos,
+        SUM(d.ingreso_neto - d.cantidad * d.costo_unitario) ganancia
+    FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
+    JOIN productos p ON p.id_producto=d.id_producto
+    WHERE $whereDetalle AND $detalleCompleto
+    GROUP BY p.id_producto, p.nombre";
+$mejoresProductos = run($conn, $consultaProductos . ' ORDER BY ganancia DESC LIMIT 5',
+    $detalleTypes, $detalleParams)->fetch_all(MYSQLI_ASSOC);
+$productosConPerdida = run($conn, $consultaProductos . ' HAVING ganancia < 0 ORDER BY ganancia ASC LIMIT 5',
+    $detalleTypes, $detalleParams)->fetch_all(MYSQLI_ASSOC);
 ?>
 <form class="filtros" method="GET">
     <input type="hidden" name="sec" value="rentabilidad">
@@ -49,25 +80,52 @@ $tC = array_sum($mapC);
     </select></div>
     <button class="btn-primario auto">Calcular</button>
 </form>
+<?php if ($ventasIncompletas > 0): ?>
+
+<?php endif; ?>
 <div class="kpi-grid">
-    <div class="kpi verde"><p class="kpi-titulo">Ingresos</p><p class="kpi-valor"><?= fmon($tI); ?></p></div>
-    <div class="kpi amarillo"><p class="kpi-titulo">Costo</p><p class="kpi-valor"><?= fmon($tC); ?></p></div>
-    <div class="kpi"><p class="kpi-titulo">Ganancia</p><p class="kpi-valor"><?= fmon($tI - $tC); ?></p></div>
+    <div class="kpi verde"><p class="kpi-titulo">Ingresos netos</p><p class="kpi-valor"><?= fmon($totalIngresos); ?></p>
+        <p class="kpi-detalle">Incluyen descuentos y recargos de los pagos.</p></div>
+    <div class="kpi amarillo"><p class="kpi-titulo">Costo de mercadería</p><p class="kpi-valor"><?= fmon($totalCostos); ?></p></div>
+    <div class="kpi"><p class="kpi-titulo">Ajustes netos asignados</p><p class="kpi-valor"><?= fmon($totalAjustes); ?></p>
+        <p class="kpi-detalle">Recargos menos descuentos; incluye redondeos de centavos.</p></div>
+    <div class="kpi <?= $totalGanancia >= 0 ? 'verde' : 'rojo'; ?>">
+        <p class="kpi-titulo">Ganancia bruta</p><p class="kpi-valor"><?= fmon($totalGanancia); ?></p>
+        <p class="kpi-detalle">No descuenta gastos operativos.</p>
+    </div>
 </div>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>Sucursal</th><th>Ingresos</th><th>Costo</th><th>Ganancia</th><th>Margen</th></tr></thead><tbody>
+    <table class="tabla"><thead><tr><th>Sucursal</th><th>Ingresos netos</th><th>Costo</th><th>Ganancia bruta</th><th>Margen bruto</th></tr></thead><tbody>
     <?php foreach (($fSuc ? array_filter($sucursales, fn($s) => $s['id_sucursal'] == $fSuc) : $sucursales) as $s):
-        $i = (float)($mapI[$s['id_sucursal']] ?? 0); $c = (float)($mapC[$s['id_sucursal']] ?? 0); $g = $i - $c; ?>
-        <tr><td><?= h($s['nombre']); ?></td><td class="num"><?= fmon($i); ?></td><td class="num"><?= fmon($c); ?></td>
-        <td class="num margen-alto"><strong><?= fmon($g); ?></strong></td><td class="num"><?= $i > 0 ? number_format($g / $i * 100, 1) : '0'; ?>%</td></tr>
+        $idSucursal = (int)$s['id_sucursal'];
+        $ingresos = (float)($mapIngresos[$idSucursal] ?? 0);
+        $costo = (float)($mapCostos[$idSucursal] ?? 0);
+        $ganancia = $ingresos - $costo; ?>
+        <tr><td><?= h($s['nombre']); ?></td><td class="num"><?= fmon($ingresos); ?></td><td class="num"><?= fmon($costo); ?></td>
+        <td class="num <?= $ganancia >= 0 ? 'margen-alto' : 'margen-bajo'; ?>"><strong><?= fmon($ganancia); ?></strong></td>
+        <td class="num"><?= $ingresos > 0 ? number_format($ganancia / $ingresos * 100, 1) . '%' : '—'; ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>
-<h3 class="titulo-bloque">Top productos por ganancia</h3>
+<h3 class="titulo-bloque">Productos con mayor ganancia bruta</h3>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>Producto</th><th>Cant.</th><th>Ingreso</th><th>Ganancia</th></tr></thead><tbody>
-    <?php foreach ($top as $t): ?>
-        <tr><td><?= h($t['nombre']); ?></td><td class="num"><?= $t['cant']; ?></td><td class="num"><?= fmon($t['ingreso']); ?></td><td class="num margen-alto"><strong><?= fmon($t['gan']); ?></strong></td></tr>
+    <table class="tabla"><thead><tr><th>Producto</th><th>Cantidad</th><th>Ingresos netos</th><th>Ganancia bruta</th></tr></thead><tbody>
+    <?php foreach ($mejoresProductos as $producto): ?>
+        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= fcant($producto['cantidad']); ?></td>
+        <td class="num"><?= fmon($producto['ingresos']); ?></td>
+        <td class="num <?= (float)$producto['ganancia'] >= 0 ? 'margen-alto' : 'margen-bajo'; ?>"><strong><?= fmon($producto['ganancia']); ?></strong></td></tr>
     <?php endforeach; ?>
+    <?php if (!$mejoresProductos): ?><tr><td colspan="4" class="carrito-vacio">No hay ventas completas para esos filtros.</td></tr><?php endif; ?>
+    </tbody></table>
+</div>
+<h3 class="titulo-bloque">Productos con mayor pérdida bruta</h3>
+<div class="panel">
+    <table class="tabla"><thead><tr><th>Producto</th><th>Cantidad</th><th>Ingresos netos</th><th>Pérdida bruta</th></tr></thead><tbody>
+    <?php foreach ($productosConPerdida as $producto): ?>
+        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= fcant($producto['cantidad']); ?></td>
+        <td class="num"><?= fmon($producto['ingresos']); ?></td>
+        <td class="num margen-bajo"><strong><?= fmon($producto['ganancia']); ?></strong></td></tr>
+    <?php endforeach; ?>
+    <?php if (!$productosConPerdida): ?><tr><td colspan="4" class="carrito-vacio">No hay productos con pérdida bruta para esos filtros.</td></tr><?php endif; ?>
     </tbody></table>
 </div>

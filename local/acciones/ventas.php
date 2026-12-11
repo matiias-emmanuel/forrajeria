@@ -32,8 +32,9 @@ foreach ($pagos as $pago) {
     }
     $plan = run($conn, 'SELECT recargo, descuento FROM formas_pago_cuotas
         WHERE id_forma_pago=? AND cantidad_cuotas=?', 'ii', [$formaId, $cantidadCuotas])->fetch_assoc();
-    $recargo = $plan ? (float)$plan['recargo'] : 0.0;
-    $descuento = $plan ? (float)$plan['descuento'] : 0.0;
+    if (!$plan) ir('ventas', 'La cantidad de cuotas no está configurada para este medio de pago.', true);
+    $recargo = (float)$plan['recargo'];
+    $descuento = (float)$plan['descuento'];
     $final = round($base - $base * $descuento / 100 + $base * $recargo / 100, 2);
     $detallePagos[] = [
         'id' => $formaId, 'nombre' => $forma['nombre'], 'base' => $base,
@@ -57,7 +58,7 @@ try {
 
     foreach ($cantidades as $productoId => $cantidad) {
         // CAMBIO: unidad y código vienen de sus tablas normalizadas; bloquear el saldo antes de validar.
-        $producto = run($conn, 'SELECT p.id_producto, p.nombre, p.precio_venta, p.activo, um.simbolo,
+        $producto = run($conn, 'SELECT p.id_producto, p.nombre, p.precio_costo, p.precio_venta, p.activo, um.simbolo,
                 COALESCE(s.cantidad,0) AS stock
             FROM productos p JOIN unidades_medida um ON um.id_unidad=p.id_unidad
             LEFT JOIN stock s ON s.id_sucursal=? AND s.id_producto=p.id_producto
@@ -71,12 +72,21 @@ try {
         }
         $precio = (float)$producto['precio_venta'];
         $subtotal += $cantidad * $precio;
-        $detalle[] = ['pid' => (int)$productoId, 'cant' => $cantidad, 'precio' => $precio];
+        $detalle[] = [
+            'pid' => (int)$productoId, 'cant' => $cantidad, 'precio' => $precio,
+            'costo' => (float)$producto['precio_costo']
+        ];
     }
     $subtotal = round($subtotal, 2);
     if (abs($sumBase - $subtotal) > 0.01) throw new RuntimeException('El pago debe cubrir exactamente el subtotal de la venta.');
 
     $total = round(array_sum(array_column($detallePagos, 'final')), 2);
+    $ingresosPorDetalle = repartirIngresoVenta($detalle, $total);
+    foreach ($detalle as $indice => &$linea) {
+        $linea['ingreso_neto'] = $ingresosPorDetalle[$indice];
+    }
+    unset($linea);
+
     run($conn, 'INSERT INTO ventas (id_sucursal, id_usuario, id_cierre, total_venta) VALUES (?,?,?,?)',
         'iiid', [$SUC, $_SESSION['id_usuario'], $idCierre, $total]);
     $idVenta = $conn->insert_id;
@@ -91,8 +101,12 @@ try {
             ]);
     }
     foreach ($detalle as $linea) {
-        run($conn, 'INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario) VALUES (?,?,?,?)',
-            'iidd', [$idVenta, $linea['pid'], $linea['cant'], $linea['precio']]);
+        run($conn, 'INSERT INTO detalle_ventas
+            (id_venta, id_producto, cantidad, precio_unitario, costo_unitario, ingreso_neto)
+            VALUES (?,?,?,?,?,?)', 'iidddd', [
+                $idVenta, $linea['pid'], $linea['cant'], $linea['precio'],
+                $linea['costo'], $linea['ingreso_neto']
+            ]);
         // CAMBIO: la cantidad negativa y el tipo 4 activan el trigger; no modificar stock directamente.
         run($conn, 'INSERT INTO movimientos_stock (id_sucursal, id_producto, id_tipo_movimiento, id_usuario, cantidad, observacion) VALUES (?,?,?,?,?,?)',
             'iiiids', [$SUC, $linea['pid'], 4, $_SESSION['id_usuario'], -$linea['cant'], 'Venta #' . $idVenta]);

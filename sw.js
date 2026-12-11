@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'forrajeria-offline-v5';
+var CACHE_NAME = 'forrajeria-offline-v6';
 var DB_NAME = 'OfflineDB';
 var APP_BASE = self.registration.scope;
 var PRECACHE_URLS = [
