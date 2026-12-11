@@ -9,7 +9,8 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
-// Devuelve una respuesta JSON con el estado HTTP indicado y termina la solicitud.
+// Se llama en cualquier validacion o resultado de sincronizacion CRUD; escribe el JSON, establece
+// el status HTTP indicado y corta inmediatamente el procesamiento de la solicitud.
 function syncResponse(int $status, array $body): void
 {
     http_response_code($status);
@@ -59,7 +60,8 @@ if (!$connection) {
 $results = [];
 $userId = (int)$_SESSION['id_usuario'];
 
-// Resuelve el ID de unidad desde la clave actual o desde el nombre/simbolo guardado por versiones anteriores.
+// Se ejecuta al insertar o actualizar un producto; usa id_unidad si viene en la cola nueva y, si solo
+// existe la unidad legacy por nombre o simbolo, busca su ID en la base antes de aplicar el cambio.
 function syncUnitId(mysqli $connection, array $data): int
 {
     if (array_key_exists('id_unidad', $data)) {

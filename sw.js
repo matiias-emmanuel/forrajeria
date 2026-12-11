@@ -18,14 +18,16 @@ var PRECACHE_URLS = [
 var POS_URL = new URL('local/controlador_local.php', APP_BASE);
 var POS_CACHE_URL = new URL('local/controlador_local.php?sec=ventas', APP_BASE);
 
-// Instala los recursos esenciales en cache y activa el nuevo Service Worker.
+// Se ejecuta una sola vez al instalar una version nueva; descarga PRECACHE_URLS, reemplaza el cache
+// identificado por CACHE_NAME y activa el Service Worker sin esperar a que cierren las pestañas.
 self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
         return cache.addAll(PRECACHE_URLS);
     }).then(function () { return self.skipWaiting(); }));
 });
 
-// Elimina caches antiguas del proyecto y toma control de las paginas abiertas.
+// Se ejecuta despues de instalar el nuevo Service Worker; borra solo caches antiguas de forrajeria
+// y toma control de las paginas ya abiertas bajo el alcance registrado.
 self.addEventListener('activate', function (event) {
     event.waitUntil(caches.keys().then(function (keys) {
         return Promise.all(keys.filter(function (key) {
@@ -34,7 +36,8 @@ self.addEventListener('activate', function (event) {
     }).then(function () { return self.clients.claim(); }));
 });
 
-// Sirve la pagina del POS desde cache si falla la red y cachea recursos estaticos.
+// Se dispara ante cada solicitud GET del alcance; entrega el POS desde cache si no hay red o responde
+// 500, y guarda bajo demanda los recursos locales y Dexie que aun no estaban precargados.
 self.addEventListener('fetch', function (event) {
     if (event.request.method !== 'GET') return;
     var requestUrl = new URL(event.request.url);
@@ -78,12 +81,14 @@ self.addEventListener('fetch', function (event) {
     }));
 });
 
-// Procesa las colas locales cuando el navegador dispara Background Sync.
+// Se ejecuta cuando el navegador dispara el evento sync 'offline-operations'; procesa IndexedDB solo
+// si existe el registro solicitado y mantiene el trabajador ocupado hasta terminar syncFromDatabase.
 self.addEventListener('sync', function (event) {
     if (event.tag === 'offline-operations') event.waitUntil(syncFromDatabase());
 });
 
-// Abre OfflineDB y crea los almacenes e indices necesarios si la base es nueva.
+// Se llama desde syncFromDatabase antes de procesar una cola; abre IndexedDB y crea las tablas e indices
+// pendientes solo cuando el navegador encuentra la base por primera vez o una version sin esos almacenes.
 function openOfflineDatabase() {
     return new Promise(function (resolve, reject) {
         var request = indexedDB.open(DB_NAME);
@@ -115,7 +120,8 @@ function openOfflineDatabase() {
     });
 }
 
-// Lee las colas, el token CSRF y el permiso de ventas en una transaccion de solo lectura.
+// Se ejecuta desde syncFromDatabase despues de abrir la base; obtiene operaciones, ventas, token CSRF
+// y permiso de ventas en una unica lectura y acepta bases que todavia no tengan pending_sales.
 function readQueuedOperations(database) {
     return new Promise(function (resolve, reject) {
         var stores = ['pending_operations', 'cached_data'];
@@ -138,7 +144,8 @@ function readQueuedOperations(database) {
     });
 }
 
-// Actualiza el estado de operaciones CRUD segun la respuesta del servidor en segundo plano.
+// Se llama despues de enviar cada lote de operaciones desde el Service Worker; marca sincronizados los
+// UUID confirmados, aumenta intentos en errores reintentables y conserva solo los ultimos 100 sincronizados.
 function markBackgroundResults(database, operations, results) {
     return new Promise(function (resolve, reject) {
         var transaction = database.transaction('pending_operations', 'readwrite');
@@ -169,7 +176,8 @@ function markBackgroundResults(database, operations, results) {
     });
 }
 
-// Actualiza en IndexedDB el resultado de sincronizacion de cada venta enviada en segundo plano.
+// Se ejecuta despues de recibir la respuesta de sync-sales.php para un lote; guarda sale_id en las ventas
+// confirmadas y deja pending o failed segun retryable y la cantidad de intentos acumulados.
 function markBackgroundSalesResults(database, sales, results) {
     return new Promise(function (resolve, reject) {
         var transaction = database.transaction('pending_sales', 'readwrite');
@@ -196,7 +204,8 @@ function markBackgroundSalesResults(database, sales, results) {
     });
 }
 
-// Envia al servidor las operaciones y ventas pendientes, y guarda sus resultados localmente.
+// Se ejecuta desde el evento Background Sync; lee solo registros pending con menos de tres intentos,
+// envia operaciones en lotes de 50 y ventas en lotes de 20, y siempre cierra la base al finalizar.
 async function syncFromDatabase() {
     var database = await openOfflineDatabase();
     try {

@@ -7,7 +7,8 @@
     var cacheName = 'forrajeria-offline-v5';
     var snapshotError = '';
 
-    // Muestra un mensaje de preparación o sincronización, y oculta el aviso si está vacío.
+    // Se usa durante la carga, actualizacion o reintento del POS; muestra el mensaje recibido y oculta el
+    // elemento automaticamente cuando no existe una novedad que comunicar.
     function showStatus(message) {
         var target = document.getElementById('offlinePosStatus');
         if (!target) return;
@@ -15,7 +16,8 @@
         target.hidden = !message;
     }
 
-    // Formatea un importe con el formato monetario usado en Argentina.
+    // Se llama al calcular subtotales, totales y montos de pagos; aplica el separador regional argentino
+    // y dos decimales antes de mostrar el importe.
     function formatMoney(value) {
         return '$ ' + Number(value).toLocaleString('es-AR', {
             minimumFractionDigits: 2,
@@ -23,7 +25,8 @@
         });
     }
 
-    // Calcula el total de un pago aplicando sus descuentos y recargos porcentuales.
+    // Se ejecuta al calcular el resumen de ventas y cada linea de pago; toma base, descuento y recargo
+    // guardados en el medio de pago y devuelve el monto final redondeado a centavos.
     function paymentTotal(payment) {
         var base = Number(payment.base) || 0;
         var surcharge = Math.max(0, Number(payment.recargo_porcentaje) || 0);
@@ -31,7 +34,8 @@
         return Math.round((base - base * discount / 100 + base * surcharge / 100) * 100) / 100;
     }
 
-    // Describe el recargo o descuento aplicado a un pago y su diferencia en dinero.
+    // Se usa al mostrar el detalle de pagos offline; interpreta el plan seleccionado y agrega el texto
+    // con el porcentaje y la diferencia monetaria correspondiente.
     function rateDescription(payment, total) {
         var surcharge = Math.max(0, Number(payment.recargo_porcentaje) || 0);
         var discount = Math.max(0, Number(payment.descuento_porcentaje) || 0);
@@ -47,7 +51,8 @@
         return 'Sin recargo ni descuento';
     }
 
-    // Aplica los datos de una snapshot a las variables globales y actualiza la interfaz del POS.
+    // Se llama despues de obtener la snapshot en vivo o desde cache; reemplaza productos, formas de pago,
+    // estado de caja y vuelve a dibujar el carrito y el catalogo para reflejar esos datos.
     function setSnapshot(snapshot) {
         window.OFFLINE_POS_BOOTSTRAP = snapshot;
         window.OFFLINE_CONFIG.csrf = snapshot.csrf;
@@ -66,7 +71,8 @@
         if (typeof window.renderCarrito === 'function') window.renderCarrito();
     }
 
-    // Obtiene del servidor la snapshot más reciente, la aplica y guarda una copia local.
+    // Se ejecuta al cargar el POS y al volver la conexion; descarga pos-data.php solo con red, actualiza
+    // la snapshot en memoria y IndexedDB, y registra el error si la sesion o el servidor no responden.
     async function refreshLivePosSnapshot() {
         if (!navigator.onLine || !window.OFFLINE_CONFIG.posDataUrl) return;
         try {
@@ -92,7 +98,8 @@
         await updateQueueStatus();
     }
 
-    // Guarda una copia HTML de la pantalla de ventas en Cache Storage para abrirla offline.
+    // Se llama cuando el Service Worker termino de activarse y la pagina termino de cargar; conserva
+    // una copia HTML de la vista de ventas solo si hay conexion y Cache Storage esta disponible.
     async function cacheCurrentPosPage() {
         if (!navigator.onLine || !('caches' in window)) return;
         var url = new URL(window.location.pathname, window.location.origin);
@@ -104,7 +111,8 @@
         await cache.put(url.toString(), response);
     }
 
-    // Actualiza el stock reservado y muestra las ventas offline pendientes o con errores.
+    // Se ejecuta despues de cargar datos, cambiar la cola o recuperar la pagina; resta las ventas pendientes
+    // del stock visible, muestra el resumen de provisionales y renderiza controles de reintento solo para errores.
     async function updateQueueStatus() {
         var sales = await manager.db.pending_sales.toArray();
         var pendingSales = sales.filter(function (sale) { return sale.status === 'pending'; });

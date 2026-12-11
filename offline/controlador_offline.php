@@ -4,13 +4,15 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/helpers.php';
 
-// Valida que el usuario tenga un rol permitido para consultar la cola local.
+// Se ejecuta al entrar a la pantalla offline; permite solo sesiones ADMIN o LOCAL y redirige al login
+// general si el usuario no tiene alguno de esos roles.
 session_start();
 if (!in_array($_SESSION['rol'] ?? '', ['ADMIN', 'LOCAL'], true)) {
     header('Location: ../index.php');
     exit;
 }
-// Crea un token CSRF para proteger las solicitudes de sincronizacion.
+// Se ejecuta al cargar el controlador si la sesion aun no tiene token; genera una clave aleatoria
+// para validar las solicitudes POST mientras dure esa sesion.
 if (empty($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
@@ -18,7 +20,8 @@ if (empty($_SESSION['csrf'])) {
 $conn = db_try_connect();
 $csrfToken = $_SESSION['csrf'];
 $userRole = $_SESSION['rol'];
-// Habilita cada tipo de sincronizacion segun el rol de la sesion.
+// Se calcula despues de validar la sesion; ADMIN puede sincronizar operaciones del catalogo y LOCAL
+// puede sincronizar ventas, mientras que otros permisos quedan deshabilitados por defecto.
 $canSync = $userRole === 'ADMIN';
 $canSyncSales = $userRole === 'LOCAL';
 $serverOnline = isOnline($conn);

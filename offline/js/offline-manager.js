@@ -5,7 +5,8 @@
     var config = global.OFFLINE_CONFIG || {};
     var DB_NAME = 'OfflineDB';
 
-    // Abre OfflineDB, prepara el Service Worker y sincroniza colas al iniciar si hay conexion.
+    // Se ejecuta al crear una instancia; abre OfflineDB, prepara el Service Worker y al cargar el POS con conexion
+    // inicia tambien la sincronizacion de las colas pendientes, salvo que la configuracion posponga esa sincronizacion.
     function OfflineManager() {
         if (!global.Dexie) throw new Error('No se pudo cargar Dexie.js. Conectate y recargá el módulo.');
         this.db = new global.Dexie(DB_NAME);
@@ -34,7 +35,8 @@
         }
     }
 
-    // Actualiza el estado de conexion y dispara la sincronizacion cuando vuelve internet.
+    // Se conecta a los eventos del navegador; al pasar de sin conexion a conexion actualiza el estado y sincroniza
+    // las colas, siempre que la sincronizacion automatica no este deshabilitada.
     OfflineManager.prototype.bindNetworkEvents = function () {
         var self = this;
         global.addEventListener('online', function () {
@@ -44,7 +46,8 @@
         global.addEventListener('offline', function () { self.updateConnection(); });
     };
 
-    // Registra el Service Worker del POS, espera a que se active y limpia un registro antiguo.
+    // Se ejecuta durante la construccion del gestor cuando el navegador permite Service Workers; registra el POS,
+    // espera a que quede activo y elimina una instalacion heredada solo cuando coincide con su alcance antiguo.
     OfflineManager.prototype.registerServiceWorker = function () {
         var supported = 'serviceWorker' in navigator &&
             (location.protocol === 'https:' || location.hostname === 'localhost');
@@ -62,6 +65,8 @@
                         reject(new Error('No se pudo iniciar el service worker del POS.'));
                         return;
                     }
+                    // Se ejecuta al asignarla el Service Worker y cada vez que cambia su estado; resuelve la
+                    // preparacion cuando queda activated o rechaza el registro si pasa a redundant.
                     function checkState() {
                         if (worker.state === 'activated') resolve(registration);
                         else if (worker.state === 'redundant') {
@@ -90,7 +95,8 @@
         }.bind(this));
     };
 
-    // Valida y guarda una operacion CRUD generica para enviarla al servidor mas tarde.
+    // Se llama cuando la aplicacion quiere almacenar un INSERT, UPDATE o DELETE sin esperar una respuesta directa;
+    // valida los datos, los guarda como pendiente y si ya hay conexion intenta enviarlos de inmediato.
     OfflineManager.prototype.queueOperation = async function (type, table, data) {
         await this.dbReady;
         type = String(type || '').toUpperCase();
@@ -109,7 +115,8 @@
         return entry.uuid;
     };
 
-    // Envia en lotes las operaciones y ventas pendientes, y actualiza sus estados locales.
+    // Se ejecuta al iniciar el POS con conexion, al recuperarse internet, al guardar una operacion o venta mientras
+    // existe conexion y desde el Service Worker; evita ejecuciones simultaneas y procesa solo colas habilitadas.
     OfflineManager.prototype.syncPending = async function () {
         if (this.syncing || !navigator.onLine || (!config.canSync && !config.canSyncSales)) return;
         await this.dbReady;
@@ -170,7 +177,8 @@
         }
     };
 
-    // Valida una venta con la snapshot local y la agrega a la cola de ventas offline.
+    // Se llama al confirmar una venta: conserva el snapshot para validar caja y sucursal, reserva el stock pendiente
+    // en la cola local y guarda la venta como pendiente; si hay conexion la sincroniza inmediatamente.
     OfflineManager.prototype.queueSale = async function (sale) {
         await this.dbReady;
         if (global.OFFLINE_POS_BOOTSTRAP) {
@@ -222,7 +230,8 @@
         return entry.uuid;
     };
 
-    // Envia ventas pendientes al endpoint del POS y registra confirmaciones o errores.
+    // Se ejecuta desde syncPending cuando hay permiso para sincronizar ventas; toma hasta 20 ventas pendientes
+    // creadas antes que las demas y las reintenta como lote mientras haya conexion y tengan menos de tres intentos.
     OfflineManager.prototype.syncSalesPending = async function () {
         var sales = await this.db.pending_sales.where('status').equals('pending').sortBy('createdAt');
         var batch = sales.filter(function (sale) { return sale.attempts < 3; }).slice(0, 20);
@@ -282,7 +291,8 @@
         }
     };
 
-    // Registra un fallo para cada venta del lote y conserva en cola las que pueden reintentarse.
+    // Se llama cuando una solicitud de ventas produce un error de red, HTTP o respuesta del servidor; incrementa los
+    // intentos y conserva como pending las ventas reintentables o marca failed las que ya no deben volver a enviarse.
     OfflineManager.prototype.recordSalesFailure = async function (batch, message, retryable) {
         var retryBatch = [];
         for (var index = 0; index < batch.length; index++) {
@@ -303,14 +313,16 @@
         return retryBatch;
     };
 
-    // Restablece una venta fallida y vuelve a intentar sincronizarla si hay conexion.
+    // Se ejecuta cuando el usuario pulsa reintentar sobre una venta en estado failed; reinicia sus errores e intentos
+    // y vuelve a llamar a la sincronizacion general solo si el dispositivo esta conectado y tiene permiso.
     OfflineManager.prototype.retrySale = async function (id) {
         await this.db.pending_sales.update(id, { status: 'pending', attempts: 0, lastError: '' });
         this.dispatchQueueChanged();
         if (navigator.onLine && config.canSyncSales) return this.syncPending();
     };
 
-    // Actualiza intentos y errores de un lote de operaciones CRUD que no pudo sincronizarse.
+    // Se llama cuando una solicitud de operaciones falla por red o por HTTP; cuenta el intento de cada registro,
+    // conserva los reintentables como pending y marca como failed los demas segun la respuesta recibida.
     OfflineManager.prototype.recordBatchFailure = async function (batch, message, retryable) {
         var nextBatch = [];
         for (var index = 0; index < batch.length; index++) {
@@ -327,7 +339,8 @@
         return nextBatch;
     };
 
-    // Solicita al navegador una sincronizacion en segundo plano si Background Sync esta disponible.
+    // Se ejecuta despues de guardar una operacion o venta para pedirle al navegador que dispare la sincronizacion
+    // offline-operations mas tarde; no hace nada si el navegador no ofrece SyncManager.
     OfflineManager.prototype.requestBackgroundSync = async function () {
         if (!this.serviceWorkerRegistration || !('SyncManager' in global)) return;
         try {
@@ -343,33 +356,38 @@
         }
     };
 
-    // Reabre una operacion CRUD fallida y solicita su sincronizacion.
+    // Se ejecuta al pulsar reintentar en una operacion failed; vuelve a ponerla en pending con cero intentos,
+    // comunica el cambio a la interfaz y sincroniza de inmediato si el dispositivo tiene conexion.
     OfflineManager.prototype.retry = async function (id) {
         await this.db.pending_operations.update(id, { status: 'pending', attempts: 0, lastError: '' });
         this.dispatchQueueChanged();
         if (navigator.onLine) return this.syncPending();
     };
 
-    // Elimina una operacion CRUD de la cola local.
+    // Se llama cuando el usuario decide descartar una operacion pendiente o fallida; la elimina de IndexedDB
+    // y avisa a la interfaz para que actualice su lista.
     OfflineManager.prototype.remove = async function (id) {
         await this.db.pending_operations.delete(id);
         this.dispatchQueueChanged();
     };
 
-    // Guarda un valor identificado por clave en el almacen cached_data de IndexedDB.
+    // Se usa cuando se necesita conservar una configuracion o snapshot para uso offline, por ejemplo el token CSRF,
+    // permisos o la caja abierta; reemplaza el valor guardado cuando la misma clave ya existia.
     OfflineManager.prototype.cacheData = async function (key, value) {
         await this.dbReady;
         await this.db.cached_data.put({ key: String(key), value: value, updatedAt: Date.now() });
     };
 
-    // Recupera de IndexedDB el valor asociado a una clave o devuelve null si no existe.
+    // Se llama antes de usar un dato offline guardado; devuelve su valor si existe y null cuando no hay ningun
+    // registro con esa clave.
     OfflineManager.prototype.getCachedData = async function (key) {
         await this.dbReady;
         var record = await this.db.cached_data.get(String(key));
         return record ? record.value : null;
     };
 
-    // Limita a 100 registros el historial local de operaciones y ventas ya sincronizadas.
+    // Se ejecuta despues de abrir OfflineDB y durante el inicio del gestor; conserva solo los ultimos 100 registros
+    // sincronizados de operaciones y ventas para evitar que el historial local crezca indefinidamente.
     OfflineManager.prototype.pruneSynced = async function () {
         var completed = await this.db.pending_operations.where('status').equals('synced').sortBy('syncedAt');
         if (completed.length > 100) {
@@ -381,7 +399,8 @@
         }
     };
 
-    // Refleja en la pantalla si el POS esta conectado, desconectado o sincronizando.
+    // Se llama al iniciar el gestor, al cambiar la conexion y al comenzar o terminar una sincronizacion; cambia
+    // el badge, el aviso offline y el texto del boton segun el estado actual.
     OfflineManager.prototype.updateConnection = function (syncing) {
         var badge = document.getElementById('connectionBadge');
         var label = document.getElementById('connectionText');
@@ -395,7 +414,8 @@
         if (confirmButton) confirmButton.textContent = state === 'offline' ? 'Guardar venta provisional' : 'Confirmar venta';
     };
 
-    // Muestra el resultado de la preparacion offline y marca visualmente los errores.
+    // Se ejecuta despues de registrar el Service Worker; muestra si la preparacion offline termino correctamente
+    // o fallo y agrega la clase de error solo en situacion de preparacion fallida.
     OfflineManager.prototype.setPreparationStatus = function (message, failed) {
         var target = document.getElementById('offlinePreparationStatus');
         if (!target) return;
@@ -403,12 +423,14 @@
         target.classList.toggle('is-error', Boolean(failed));
     };
 
-    // Notifica a la interfaz que una cola local cambio y debe volver a mostrarse.
+    // Se ejecuta despues de agregar, reintentar, eliminar o procesar elementos de una cola; emite un evento para
+    // que los componentes que muestran pending, failed o synced actualicen su informacion.
     OfflineManager.prototype.dispatchQueueChanged = function () {
         global.dispatchEvent(new CustomEvent('offline-queue-changed'));
     };
 
-    // Presenta un error del modulo en el elemento destinado a mensajes de error.
+    // Se llama cuando una operacion falla y la interfaz necesita mostrar el problema; escribe el mensaje recibido
+    // en moduleError y deja visible el contenedor, o usa un texto generico si el error no tiene mensaje.
     OfflineManager.prototype.reportError = function (error) {
         var target = document.getElementById('moduleError');
         if (!target) return;

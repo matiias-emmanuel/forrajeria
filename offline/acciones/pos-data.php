@@ -9,7 +9,8 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
-// Permite consultar la snapshot solo a una sesion LOCAL con sucursal asignada.
+// Se ejecuta al abrir o refrescar el POS online; permite la consulta solo a una sesion LOCAL con usuario
+// y sucursal asignados y rechaza con 401 cualquier otra sesion.
 if (($_SESSION['rol'] ?? '') !== 'LOCAL' || empty($_SESSION['id_usuario']) || empty($_SESSION['id_sucursal'])) {
     http_response_code(401);
     echo json_encode(['error' => 'Se requiere una sesión local activa.']);

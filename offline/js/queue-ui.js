@@ -2,17 +2,20 @@
 (function () {
     'use strict';
 
-    // Convierte el valor recibido a texto y reemplaza null o undefined por una cadena vacia.
+    // Se usa al renderizar datos externos de IndexedDB o del servidor; evita mostrar "null" y convierte
+    // cualquier otro valor a texto antes de asignarlo a un elemento HTML.
     function escapeText(value) {
         return String(value == null ? '' : value);
     }
 
-    // Presenta una fecha en el formato local de Argentina.
+    // Se llama cada vez que la cola o el historial muestran createdAt/synced_at; convierte el valor
+    // a una fecha legible con el formato regional de Argentina.
     function formatDate(value) {
         return new Date(value).toLocaleString('es-AR');
     }
 
-    // Lee y dibuja las operaciones locales no sincronizadas, con sus estados y controles.
+    // Se ejecuta al abrir la pantalla, al cambiar IndexedDB y al volver a visible la pestana; excluye las
+    // operaciones synced, cuenta pendientes y errores, y agrega botones de reintentar o eliminar segun el estado.
     function renderQueue(manager) {
         manager.db.pending_operations.toArray().then(function (operations) {
             var list = document.getElementById('queueList');
@@ -60,7 +63,8 @@
         });
     }
 
-    // Solicita al servidor el historial de sincronizacion y lo muestra en la pantalla.
+    // Se llama al cargar la pantalla y al recuperar conexion; consulta queue.php y reemplaza el historial
+    // cuando el usuario autorizado tiene acceso al servidor.
     function loadHistory() {
         var target = document.getElementById('syncHistory');
         fetch(window.OFFLINE_CONFIG.queueUrl, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
@@ -80,7 +84,8 @@
             }).catch(function (error) { target.textContent = error.message; });
     }
 
-    // Inicializa el gestor y conecta botones, eventos de cola y actualizaciones de pantalla.
+    // Se ejecuta al terminar de cargar el documento; crea OfflineManager, habilita los controles segun permisos
+    // y conecta las acciones manuales, los cambios de cola y la actualizacion al recuperar foco o conexion.
     document.addEventListener('DOMContentLoaded', function () {
         var manager;
         try { manager = new window.OfflineManager(); }

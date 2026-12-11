@@ -8,7 +8,8 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 session_start();
 
-// Restringe el acceso al historial de sincronizacion a sesiones autenticadas permitidas.
+// Se ejecuta al recibir una consulta del historial; rechaza sesiones que no sean ADMIN ni LOCAL antes
+// de consultar sync_log y responde con 401 si el usuario no tiene una sesion valida.
 if (!in_array($_SESSION['rol'] ?? '', ['ADMIN', 'LOCAL'], true)) {
     http_response_code(401);
     echo json_encode(['error' => 'Sesión no válida.']);

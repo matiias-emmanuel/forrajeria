@@ -9,7 +9,8 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 session_start();
 
-// Devuelve una respuesta JSON de sincronizacion de ventas y termina la solicitud.
+// Se llama al validar o finalizar la sincronizacion de ventas; devuelve el cuerpo JSON con el status
+// indicado y detiene la ejecucion para no continuar procesando una solicitud rechazada.
 function salesSyncResponse(int $status, array $body): void
 {
     http_response_code($status);
@@ -17,7 +18,8 @@ function salesSyncResponse(int $status, array $body): void
     exit;
 }
 
-// Convierte un valor numerico positivo a float; devuelve null si no es valido.
+// Se usa al validar cantidades, precios y bases de cada linea y medio de pago; acepta un numero positivo
+// finito y devuelve null cuando el valor no puede convertirse o es cero o negativo.
 function salePositiveNumber($value): ?float
 {
     if (!is_numeric($value)) {
