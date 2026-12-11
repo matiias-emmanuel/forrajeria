@@ -1,7 +1,6 @@
 <?php
 // CAMBIO: el total diario usa el nuevo campo fecha_hora.
 $listSuc = run($conn, "SELECT s.*,
-    (SELECT COUNT(*) FROM usuarios u WHERE u.id_sucursal=s.id_sucursal) n_usu,
     (SELECT COALESCE(SUM(v.total_venta),0) FROM ventas v WHERE v.id_sucursal=s.id_sucursal AND DATE(v.fecha_hora)=CURDATE()) venta_hoy
     FROM sucursales s ORDER BY s.id_sucursal")->fetch_all(MYSQLI_ASSOC);
 $usuariosPorSucursal = [];
@@ -24,13 +23,13 @@ $usuariosExistentes = run($conn, 'SELECT id_usuario, usuario FROM usuarios')->fe
     <button class="btn-primario auto" onclick="document.getElementById('modalSucursal').hidden=false">Nueva sucursal</button>
 </div>
 <div class="panel">
-    <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Dirección</th><th>Teléfono</th><th>Usuarios</th><th>Ventas hoy</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <table class="tabla"><thead><tr><th>#</th><th>Sucursal</th><th>Dirección</th><th>Teléfono</th><th>Ventas hoy</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($listSuc as $s): ?>
         <?php $s['usuarios'] = $usuariosPorSucursal[(int)$s['id_sucursal']] ?? []; ?>
         <tr class="<?= $s['activa'] ? '' : 'suc-inactiva'; ?>">
             <td><?= $s['id_sucursal']; ?></td><td><strong><?= h($s['nombre']); ?></strong></td>
             <td><?= h($s['direccion'] ?? '—'); ?></td><td><?= h($s['telefono'] ?? '—'); ?></td>
-            <td class="num"><?= $s['n_usu']; ?></td><td class="num"><?= fmon($s['venta_hoy']); ?></td>
+            <td class="num"><?= fmon($s['venta_hoy']); ?></td>
             <td><span class="badge-caja <?= $s['activa'] ? 'badge-abierta' : 'badge-cerrada'; ?>"><?= $s['activa'] ? 'Activa' : 'Inactiva'; ?></span></td>
             <td>
                 <button type="button" class="btn-mini" onclick='abrirSucursal(<?= json_encode($s, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>)'>Modificar</button>
