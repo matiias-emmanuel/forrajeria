@@ -35,6 +35,7 @@ function generarPdfCierre(string $encabezado, array $lineas): string
         }
         $tamano = (int)($linea['tamano'] ?? 9);
         $negrita = (bool)($linea['negrita'] ?? false);
+        $alineadoDerecha = (bool)($linea['alineadoDerecha'] ?? false);
         foreach (explode("\n", wordwrap($textoWindows, 92, "\n", true)) as $fragmento) {
             $lineasPdf[] = [
                 'texto' => strtr($fragmento, [
@@ -45,6 +46,7 @@ function generarPdfCierre(string $encabezado, array $lineas): string
                 ]),
                 'tamano' => max(8, min(16, $tamano)),
                 'negrita' => $negrita,
+                'alineadoDerecha' => $alineadoDerecha,
             ];
         }
     }
@@ -66,7 +68,11 @@ function generarPdfCierre(string $encabezado, array $lineas): string
         $posicionY = 734;
         foreach ($lineasPagina as $linea) {
             $fuente = $linea['negrita'] ? 'F2' : 'F1';
-            $contenido .= '/' . $fuente . ' ' . $linea['tamano'] . " Tf\n1 0 0 1 50 "
+            $posicionX = $linea['alineadoDerecha']
+                ? max(50, 562 - strlen($linea['texto']) * $linea['tamano'] * 0.52)
+                : 50;
+            $contenido .= '/' . $fuente . ' ' . $linea['tamano'] . " Tf\n1 0 0 1 "
+                . number_format($posicionX, 2, '.', '') . ' '
                 . $posicionY . " Tm\n(" . $linea['texto'] . ") Tj\n";
             $posicionY -= $linea['tamano'] > 11 ? 19 : 14;
         }

@@ -79,6 +79,10 @@ $efectivoEsperado = $cierre['rendicion_sugerida'] !== null
 $diferencia = $cierre['rendicion_real'] !== null
     ? (float)$cierre['rendicion_real'] - $efectivoEsperado
     : null;
+$gastos = $diferencia !== null
+    ? $efectivoEsperado - (float)$cierre['rendicion_real']
+    : 0.0;
+$totalGeneral = (float)$cierre['monto_inicial'] + $totalVentas - $gastos;
 $formatoMonto = static function ($monto): string {
     return '$ ' . number_format((float)$monto, 2, ',', '.');
 };
@@ -130,6 +134,12 @@ if (!$ventas) {
         }
     }
 }
+$lineas[] = [
+    'texto' => 'TOTAL GENERAL: ' . $formatoMonto($totalGeneral),
+    'tamano' => 11,
+    'negrita' => true,
+    'alineadoDerecha' => true,
+];
 
 $pdf = generarPdfCierre('Forrajeria Los Primos | Cierre #' . (int)$cierre['id_cierre'], $lineas);
 header('Content-Type: application/pdf');
