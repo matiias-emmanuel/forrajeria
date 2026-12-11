@@ -19,7 +19,7 @@ $triggersStock = (int)run($conn, "SELECT COUNT(*) total FROM information_schema.
     AND TRIGGER_NAME IN ('trg_movimientos_stock_insert','trg_movimientos_stock_update','trg_movimientos_stock_delete')")
     ->fetch_assoc()['total'];
 if ($triggersStock !== 3) {
-    ir('stock', 'No se registró el ajuste: primero ejecutá MIGRACION_3FN.sql para instalar los triggers de stock.', true);
+    ir('stock', 'No se pudo registrar el ajuste de stock. Contactá al administrador del sistema.', true);
 }
 
 $delta = in_array($tipo, [5, 7, 8], true) || ($tipo === 9 && $direccionCorreccion === 'salida')
@@ -46,4 +46,4 @@ try {
     }
     throw $exception;
 }
-ir('stock', 'Movimiento registrado; el trigger actualizó el stock.');
+ir('stock', 'Stock actualizado.');

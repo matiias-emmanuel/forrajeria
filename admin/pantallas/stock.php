@@ -50,7 +50,7 @@ $triggersStock = (int)run($conn, "SELECT COUNT(*) total FROM information_schema.
 </div>
 <?php if ($triggersStock !== 3): ?>
     <div class="panel aviso-caja-cerrada">
-        Los triggers de movimientos de stock no están instalados. Ejecutá MIGRACION_3FN.sql antes de registrar ajustes; así el stock se actualizará automáticamente y no quedará desincronizado.
+        La actualización de stock no está disponible en este momento. Contactá al administrador del sistema.
     </div>
 <?php endif; ?>
 <div class="panel">

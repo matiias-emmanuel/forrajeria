@@ -148,7 +148,7 @@ if ($acc === 'recibir_traslado') {
         if ($exception instanceof mysqli_sql_exception) ir('movimientos', 'Error al confirmar la recepción.', true);
         throw $exception;
     }
-    ir('movimientos', 'Recepción confirmada: los triggers ingresaron el stock al local.');
+    ir('movimientos', 'Recepción confirmada. Stock actualizado.');
 }
 
 ir('movimientos', 'Acción no reconocida.', true);

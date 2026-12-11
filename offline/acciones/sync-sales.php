@@ -79,7 +79,7 @@ $stockTriggers = $connection->query("SELECT COUNT(*) total FROM information_sche
     ->fetch_assoc();
 if ((int)$stockTriggers['total'] !== 3) {
     $connection->close();
-    salesSyncResponse(503, ['error' => 'Faltan los triggers de stock. Ejecutá MIGRACION_3FN.sql antes de sincronizar ventas.']);
+    salesSyncResponse(503, ['error' => 'No se pudo sincronizar la venta porque el stock no pudo actualizarse. Contactá al administrador del sistema.']);
 }
 $results = [];
 $userId = (int)$_SESSION['id_usuario'];

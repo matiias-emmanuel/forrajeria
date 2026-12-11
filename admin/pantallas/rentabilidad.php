@@ -1,6 +1,12 @@
 <?php
 $sucursales = run($conn, 'SELECT * FROM sucursales ORDER BY id_sucursal')->fetch_all(MYSQLI_ASSOC);
 $productos = run($conn, 'SELECT id_producto, nombre FROM productos ORDER BY nombre')->fetch_all(MYSQLI_ASSOC);
+$formatearCantidadProducto = static function ($cantidad, string $unidad): string {
+    if (in_array($unidad, ['KG', 'G', 'LT'], true)) {
+        return fcant($cantidad);
+    }
+    return number_format((float)$cantidad, 0, ',', '.');
+};
 $per = $_GET['per'] ?? '7d';
 $fSuc = (int)($_GET['rsuc'] ?? 0);
 $fProd = (int)($_GET['rprod'] ?? 0);
@@ -54,13 +60,14 @@ $totalCostos = array_sum($mapCostos);
 $totalAjustes = $totalIngresos - $totalSubtotales;
 $totalGanancia = $totalIngresos - $totalCostos;
 
-$consultaProductos = "SELECT p.id_producto, p.nombre, SUM(d.cantidad) cantidad,
+$consultaProductos = "SELECT p.id_producto, p.nombre, um.simbolo unidad, SUM(d.cantidad) cantidad,
         SUM(d.ingreso_neto) ingresos,
         SUM(d.ingreso_neto - d.cantidad * d.costo_unitario) ganancia
     FROM detalle_ventas d JOIN ventas v ON v.id_venta=d.id_venta
     JOIN productos p ON p.id_producto=d.id_producto
+    JOIN unidades_medida um ON um.id_unidad=p.id_unidad
     WHERE $whereDetalle AND $detalleCompleto
-    GROUP BY p.id_producto, p.nombre";
+    GROUP BY p.id_producto, p.nombre, um.simbolo";
 $mejoresProductos = run($conn, $consultaProductos . ' ORDER BY ganancia DESC LIMIT 5',
     $detalleTypes, $detalleParams)->fetch_all(MYSQLI_ASSOC);
 $productosConPerdida = run($conn, $consultaProductos . ' HAVING ganancia < 0 ORDER BY ganancia ASC LIMIT 5',
@@ -111,7 +118,7 @@ $productosConPerdida = run($conn, $consultaProductos . ' HAVING ganancia < 0 ORD
 <div class="panel">
     <table class="tabla"><thead><tr><th>Producto</th><th>Cantidad</th><th>Ingresos netos</th><th>Ganancia bruta</th></tr></thead><tbody>
     <?php foreach ($mejoresProductos as $producto): ?>
-        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= fcant($producto['cantidad']); ?></td>
+        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= $formatearCantidadProducto($producto['cantidad'], $producto['unidad']); ?></td>
         <td class="num"><?= fmon($producto['ingresos']); ?></td>
         <td class="num <?= (float)$producto['ganancia'] >= 0 ? 'margen-alto' : 'margen-bajo'; ?>"><strong><?= fmon($producto['ganancia']); ?></strong></td></tr>
     <?php endforeach; ?>
@@ -122,7 +129,7 @@ $productosConPerdida = run($conn, $consultaProductos . ' HAVING ganancia < 0 ORD
 <div class="panel">
     <table class="tabla"><thead><tr><th>Producto</th><th>Cantidad</th><th>Ingresos netos</th><th>Pérdida bruta</th></tr></thead><tbody>
     <?php foreach ($productosConPerdida as $producto): ?>
-        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= fcant($producto['cantidad']); ?></td>
+        <tr><td><?= h($producto['nombre']); ?></td><td class="num"><?= $formatearCantidadProducto($producto['cantidad'], $producto['unidad']); ?></td>
         <td class="num"><?= fmon($producto['ingresos']); ?></td>
         <td class="num margen-bajo"><strong><?= fmon($producto['ganancia']); ?></strong></td></tr>
     <?php endforeach; ?>

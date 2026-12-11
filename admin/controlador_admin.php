@@ -117,7 +117,7 @@ function abrirProducto(p) {
     document.getElementById('prodUnidad').value = esEdicion ? p.id_unidad : document.getElementById('prodUnidad').options[0].value;
     document.getElementById('prodCosto').value = esEdicion ? p.precio_costo : '';
     document.getElementById('prodVenta').value = esEdicion ? p.precio_venta : '';
-    document.getElementById('prodMin').value = esEdicion ? p.stock_minimo : 5;
+    document.getElementById('prodMin').value = esEdicion ? Number(p.stock_minimo) : 5;
     document.getElementById('modalProducto').hidden = false;
 }
 function abrirSucursal(s) {
